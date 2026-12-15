@@ -1,0 +1,48 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796134147725,
+      "tag": "0000_create_wonder_world_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796220364218,
+      "tag": "0001_wonder_world_v2_features",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796357711902,
+      "tag": "0002_game_expansion_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796357742517,
+      "tag": "0003_game_asset_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796552533443,
+      "tag": "0004_create_game_favourites",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796553726708,
+      "tag": "0005_restrict_game_assets_read_to_staff",
+      "breakpoints": true
+    }
+  ]
+}
