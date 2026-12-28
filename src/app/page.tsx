@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { SignInPage } from "@/components/wonder/sign-in-page";
 
 export const metadata: Metadata = {
-  title: "The Centennial Game Lab | Adult sign in",
-  description: "Sign in to Wonder World Preschool’s teacher and owner learning lab.",
+  title: "The Centennial School | Centennial Discovery and Play Hub",
+  description:
+    "Shriram Centennial Education Foundation — Play with purpose. Learning with wonder. Learn for life.",
   openGraph: {
-    title: "The Centennial Game Lab",
-    description: "A brighter way for teachers and children to learn together.",
+    title: "The Centennial School | Centennial Discovery and Play Hub",
+    description: "Play with purpose. Learning with wonder. Learn for life.",
     type: "website",
   },
 };

@@ -59,48 +59,56 @@ export function ChildHomeHub({
   }, [selectedCategory, selectedThemeId]);
 
   return (
-    <div className="min-h-dvh w-full overflow-y-auto bg-gradient-to-b from-sky-100 via-amber-50/70 to-emerald-50 p-4 pb-16 sm:p-8">
+    <div className="min-h-dvh w-full overflow-y-auto bg-gradient-to-br from-sky-100 via-amber-50 to-pink-100/70 p-4 pb-16 sm:p-8">
       <div className="mx-auto max-w-6xl space-y-8">
         {/* Welcoming Top Bar */}
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-[32px] border-4 border-white bg-white/90 px-6 py-4 shadow-lg">
-          <div className="flex items-center gap-4">
-            <WonderCharacter character="wonder" state="wave" size={64} />
-            <div>
-              <h1
-                className={`ww-display text-2xl font-bold text-slate-900 sm:text-3xl ${
-                  language === "hi" ? "font-hindi" : ""
-                }`}
-              >
-                {language === "hi"
-                  ? "नमस्ते! वंडर वर्ल्ड में आओ!"
-                  : "Namaste! Welcome to Wonder World!"}
-              </h1>
-              <p className="text-sm font-medium text-slate-600">
-                {language === "hi"
-                  ? "खेलने के लिए कोई सुंदर चित्र चुनें।"
-                  : "Tap a big cheerful picture to start learning and playing!"}
-              </p>
+        <header className="overflow-hidden rounded-[32px] border-4 border-white bg-white/95 shadow-xl">
+          <div className="h-2.5 w-full bg-gradient-to-r from-sky-400 via-emerald-400 via-50% to-amber-400" />
+          <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4">
+            <div className="flex items-center gap-4">
+              <WonderCharacter character="wonder" state="wave" size={68} />
+              <div>
+                <h1
+                  className={`ww-display text-2xl font-bold leading-tight text-primary sm:text-3xl ${
+                    language === "hi" ? "font-hindi" : ""
+                  }`}
+                >
+                  {language === "hi"
+                    ? "द सेंटेंनियल स्कूल"
+                    : "The Centennial School"}
+                </h1>
+                <p className="text-[11px] font-semibold tracking-wide text-slate-500">
+                  {language === "hi"
+                    ? "श्रीराम सेंटेंनियल एजुकेशन फाउंडेशन"
+                    : "Shriram Centennial Education Foundation"}
+                </p>
+                <p className="text-sm font-bold text-rose-600">
+                  {language === "hi"
+                    ? "सेंटेंनियल डिस्कवरी एंड प्ले हब — खेलने के लिए कोई सुंदर चित्र चुनें!"
+                    : "Centennial Discovery and Play Hub — tap a cheerful picture to play!"}
+                </p>
+              </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => onToggleLanguage(language === "en" ? "hi" : "en")}
-              className="flex min-h-[52px] items-center gap-2 rounded-full border-2 border-sky-300 bg-sky-50 px-5 text-base font-bold text-sky-900 shadow-sm hover:bg-sky-100"
-            >
-              <Globe className="h-5 w-5" />
-              {language === "en" ? "हिन्दी" : "English"}
-            </button>
-            <button
-              type="button"
-              onClick={onOpenAdultExit}
-              aria-label="Adult exit"
-              className="flex min-h-[52px] items-center gap-2 rounded-full border-2 border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 shadow-sm hover:bg-slate-50"
-            >
-              <Lock className="h-4 w-4" />
-              {language === "hi" ? "शिक्षक" : "Teacher Exit"}
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onToggleLanguage(language === "en" ? "hi" : "en")}
+                className="flex min-h-[52px] items-center gap-2 rounded-full border-2 border-sky-300 bg-sky-100 px-5 text-base font-bold text-sky-900 shadow-sm hover:bg-sky-200"
+              >
+                <Globe className="h-5 w-5" />
+                {language === "en" ? "हिन्दी" : "English"}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenAdultExit}
+                aria-label="Adult exit"
+                className="flex min-h-[52px] items-center gap-2 rounded-full border-2 border-amber-200 bg-amber-50 px-5 text-sm font-bold text-amber-900 shadow-sm hover:bg-amber-100"
+              >
+                <Lock className="h-4 w-4" />
+                {language === "hi" ? "शिक्षक" : "Teacher Exit"}
+              </button>
+            </div>
           </div>
         </header>
 

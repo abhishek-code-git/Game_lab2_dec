@@ -18,7 +18,7 @@ const FESTIVAL_LIST = [
 
 export function VoiceSettings() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [value, setValue] = useState({ en: "", hi: "", rate: 0.85, volume: 0.5 });
+  const [value, setValue] = useState({ en: "", hi: "", rate: 0.72, volume: 0.55 });
   const [enabledFestivals, setEnabledFestivals] = useState<string[]>(
     FESTIVAL_LIST.map((f) => f.id),
   );
@@ -42,8 +42,8 @@ export function VoiceSettings() {
             const next = {
               en: typeof v["en"] === "string" ? v["en"] : "",
               hi: typeof v["hi"] === "string" ? v["hi"] : "",
-              rate: typeof v["rate"] === "number" ? v["rate"] : 0.85,
-              volume: typeof v["volume"] === "number" ? v["volume"] : 0.5,
+              rate: typeof v["rate"] === "number" ? v["rate"] : 0.72,
+              volume: typeof v["volume"] === "number" ? v["volume"] : 0.55,
             };
             setValue(next);
             setVoiceSettings(next);
@@ -89,8 +89,8 @@ export function VoiceSettings() {
               setVoiceSettings(value);
               speakPrompt(
                 l === "en"
-                  ? "Hello! Let us explore together."
-                  : "नमस्ते! आओ साथ में सीखें।",
+                  ? "Hello from The Centennial School! Let us explore and learn together."
+                  : "नमस्ते! द सेंटेंनियल स्कूल में आपका स्वागत है। आओ साथ में सीखें।",
                 l,
               );
             }}
@@ -100,12 +100,12 @@ export function VoiceSettings() {
         </div>
       ))}
       <label className="block text-sm">
-        Voice speed · {value.rate.toFixed(2)}
+        Voice speed · {value.rate.toFixed(2)} (lower = slower &amp; clearer for children)
         <input
           className="w-full accent-primary"
           type="range"
-          min="0.65"
-          max="1.1"
+          min="0.55"
+          max="1.0"
           step="0.05"
           value={value.rate}
           onChange={(e) => setValue({ ...value, rate: Number(e.target.value) })}

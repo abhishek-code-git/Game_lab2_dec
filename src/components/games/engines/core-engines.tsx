@@ -22,6 +22,7 @@ import {
   VisualAidStage,
   VisualClusterBasket,
 } from "./bespoke-scenes";
+import { ShapeSorterScene } from "./shape-sorter-scene";
 
 export interface EngineProps {
   task: ExpandedTask;
@@ -38,6 +39,60 @@ export interface EngineProps {
   onRetry: () => void;
 }
 
+const ANIMAL_CARD_PALETTES = [
+  {
+    card: "border-[#A855F7] bg-gradient-to-b from-[#F3E8FF] via-[#FAF5FF] to-[#EDE9FE] hover:border-[#9333EA] shadow-[0_8px_0_rgba(147,51,234,0.28)]",
+    pill: "bg-[#9333EA] text-white shadow-[0_3px_0_rgba(107,33,168,0.35)]",
+    halo: "bg-white/65",
+  },
+  {
+    card: "border-[#F97316] bg-gradient-to-b from-[#FFEDD5] via-[#FFF7ED] to-[#FED7AA] hover:border-[#EA580C] shadow-[0_8px_0_rgba(234,88,12,0.28)]",
+    pill: "bg-[#EA580C] text-white shadow-[0_3px_0_rgba(154,52,18,0.35)]",
+    halo: "bg-white/65",
+  },
+  {
+    card: "border-[#0EA5E9] bg-gradient-to-b from-[#E0F2FE] via-[#F0F9FF] to-[#BAE6FD] hover:border-[#0284C7] shadow-[0_8px_0_rgba(2,132,199,0.28)]",
+    pill: "bg-[#0284C7] text-white shadow-[0_3px_0_rgba(7,89,133,0.35)]",
+    halo: "bg-white/65",
+  },
+  {
+    card: "border-[#10B981] bg-gradient-to-b from-[#D1FAE5] via-[#ECFDF5] to-[#A7F3D0] hover:border-[#059669] shadow-[0_8px_0_rgba(5,150,105,0.28)]",
+    pill: "bg-[#059669] text-white shadow-[0_3px_0_rgba(6,95,70,0.35)]",
+    halo: "bg-white/65",
+  },
+  {
+    card: "border-[#84CC16] bg-gradient-to-b from-[#ECFCCB] via-[#F7FEE7] to-[#D9F99D] hover:border-[#65A30D] shadow-[0_8px_0_rgba(101,163,13,0.28)]",
+    pill: "bg-[#65A30D] text-white shadow-[0_3px_0_rgba(63,98,18,0.35)]",
+    halo: "bg-white/65",
+  },
+  {
+    card: "border-[#6366F1] bg-gradient-to-b from-[#E0E7FF] via-[#EEF2FF] to-[#C7D2FE] hover:border-[#4F46E5] shadow-[0_8px_0_rgba(79,70,229,0.28)]",
+    pill: "bg-[#4F46E5] text-white shadow-[0_3px_0_rgba(55,48,163,0.35)]",
+    halo: "bg-white/65",
+  },
+] as const;
+
+const ANIMAL_SOUND_BADGES: Record<string, { en: string; hi: string }> = {
+  cat: { en: "Meow!", hi: "म्याऊँ!" },
+  lion: { en: "Roar!", hi: "दहाड़!" },
+  duck: { en: "Quack! Quack!", hi: "क्वैक! क्वैक!" },
+  sheep: { en: "Baa!", hi: "बैं-बैं!" },
+  frog: { en: "Ribbit!", hi: "टर्र-टर्र!" },
+  elephant: { en: "Trumpet!", hi: "पाऊँ!" },
+  cow: { en: "Moo!", hi: "माँ!" },
+  dog: { en: "Woof!", hi: "भौं-भौं!" },
+  bird: { en: "Chirp!", hi: "चीं-चीं!" },
+  bee: { en: "Buzz!", hi: "भिन-भिन!" },
+  owl: { en: "Hoo hoo!", hi: "हू-हू!" },
+  horse: { en: "Neigh!", hi: "हिनहिना!" },
+  crow: { en: "Caw!", hi: "काँव-काँव!" },
+  parrot: { en: "Squawk!", hi: "टैं-टैं!" },
+  rooster: { en: "Cock-a-doodle!", hi: "कुकड़ूँ-कूँ!" },
+  goat: { en: "Meh!", hi: "मैं-मैं!" },
+  peacock: { en: "May-aw!", hi: "पिहू-पिहू!" },
+  mouse: { en: "Squeak!", hi: "चूँ-चूँ!" },
+};
+
 export function TapSelectEngine({
   task,
   slug,
@@ -52,6 +107,12 @@ export function TapSelectEngine({
   const [wobbleId, setWobbleId] = useState<string | null>(null);
   const isBubbles = task.template === "pop-bubbles";
   const isSpot = task.template === "odd-one-out";
+  const isAnimalCardGame =
+    slug === "animal-sounds" ||
+    task.data.items.some((item) => {
+      const cid = item.id.toLowerCase().replace(/-\d+$/, "");
+      return cid in ANIMAL_SOUND_BADGES;
+    });
   const isPortrait = stage.orientation === "portrait";
   const items = task.data.items;
   const cols = isPortrait ? (items.length <= 2 ? 1 : 2) : Math.min(4, items.length);
@@ -66,7 +127,11 @@ export function TapSelectEngine({
       <VisualAidStage aid={task.data.visualAid} language={language} />
       <div
         className={`grid w-full max-w-[1260px] gap-6 ${
-          isSpot ? "rounded-[36px] bg-emerald-100/70 p-6" : ""
+          isSpot
+            ? "rounded-[36px] bg-emerald-100/70 p-6"
+            : isAnimalCardGame
+              ? "rounded-[40px] border-4 border-white bg-[linear-gradient(135deg,#FCD34D_0%,#86EFAC_48%,#38BDF8_100%)] p-5 shadow-[0_14px_30px_rgba(16,185,129,0.22)] sm:p-7"
+              : ""
         }`}
         style={{ gridTemplateColumns: `repeat(${Math.max(1, cols)}, minmax(0, 1fr))` }}
       >
@@ -75,6 +140,8 @@ export function TapSelectEngine({
           const isWobbling = wobbleId === item.id;
           const cleanId = item.id.toLowerCase().replace(/-\d+$/, "");
           const asset = getLearningAsset(cleanId);
+          const palette = ANIMAL_CARD_PALETTES[idx % ANIMAL_CARD_PALETTES.length] ?? ANIMAL_CARD_PALETTES[0];
+          const soundBadge = ANIMAL_SOUND_BADGES[cleanId];
           return (
             <motion.button
               key={item.id}
@@ -91,6 +158,7 @@ export function TapSelectEngine({
                     ? { opacity: 1, scale: 1, y: [0, -10, 0] }
                     : { opacity: 1, scale: 1, y: 0 }
               }
+              whileHover={disabled || reduce ? {} : { y: -4, scale: 1.02 }}
               whileTap={disabled ? {} : { scale: 0.92 }}
               transition={
                 isBubbles && !reduce
@@ -109,16 +177,16 @@ export function TapSelectEngine({
                   onRetry();
                 }
               }}
-              className={`relative flex min-h-[190px] flex-col items-center justify-center gap-3 p-6 transition-colors ${
+              className={`relative flex min-h-[205px] flex-col items-center justify-center gap-2.5 p-5 transition-all ${
                 isBubbles
                   ? "mx-auto aspect-square w-[220px] rounded-full border-4 border-sky-300 bg-white/90 shadow-xl"
-                  : "rounded-[32px] border-4 border-white bg-white/95 shadow-lg hover:border-sky-300"
+                  : `rounded-[32px] border-[5px] ${palette.card}`
               } ${hintGlow ? "ring-6 ring-amber-400" : ""}`}
             >
               {asset?.visualBadge && (
                 <span
                   aria-hidden="true"
-                  className="absolute left-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-[18px] font-bold text-slate-700"
+                  className="absolute left-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-[18px] font-bold text-slate-700 shadow-xs"
                 >
                   {asset.visualBadge}
                 </span>
@@ -137,7 +205,7 @@ export function TapSelectEngine({
                     speakDualLanguageName(item.label.en, item.label.hi, language);
                   }
                 }}
-                className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-amber-100/90 text-amber-800 shadow-sm hover:bg-amber-200"
+                className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-sm hover:scale-105 hover:bg-amber-100"
               >
                 <Volume2 className="h-4 w-4" />
               </span>
@@ -149,26 +217,41 @@ export function TapSelectEngine({
                   label={item.label[language]}
                 />
               ) : (
-                <ItemPicture
-                  picture={
-                    task.config.category === "language" &&
-                    language === "hi" &&
-                    item.picture.length < 3
-                      ? item.label.hi
-                      : item.picture
-                  }
-                  id={item.id}
-                  label={asset ? (language === "hi" ? asset.altHi : asset.altEn) : item.label[language]}
-                  size={96}
-                />
+                <span
+                  className={`flex items-center justify-center rounded-full p-2 ${
+                    isAnimalCardGame ? `${palette.halo} h-[152px] w-[152px] shadow-inner` : ""
+                  }`}
+                >
+                  <ItemPicture
+                    picture={
+                      task.config.category === "language" &&
+                      language === "hi" &&
+                      item.picture.length < 3
+                        ? item.label.hi
+                        : item.picture
+                    }
+                    id={item.id}
+                    label={asset ? (language === "hi" ? asset.altHi : asset.altEn) : item.label[language]}
+                    size={isAnimalCardGame ? 136 : 96}
+                  />
+                </span>
               )}
               <span
-                className={`font-bold text-slate-800 ${
-                  language === "hi" ? "font-hindi text-[28px]" : "text-[28px]"
+                className={`font-bold text-slate-900 ${
+                  language === "hi" ? "font-hindi text-[28px]" : "ww-display text-[28px]"
                 }`}
               >
                 {item.label[language]}
               </span>
+              {soundBadge && (
+                <span
+                  className={`rounded-full px-4 py-1 text-base font-extrabold tracking-wide shadow-xs ${palette.pill} ${
+                    language === "hi" ? "font-hindi" : ""
+                  }`}
+                >
+                  {soundBadge[language]}
+                </span>
+              )}
             </motion.button>
           );
         })}
@@ -229,6 +312,27 @@ export function DragMatchSortEngine({
     return true;
   }
 
+  const isShapeSorterGame =
+    slug === "sort-shapes-2d" || slug === "match-2d-shapes" || slug === "explore-3d-shapes";
+
+  if (isShapeSorterGame) {
+    return (
+      <ShapeSorterScene
+        task={task}
+        language={language}
+        disabled={disabled}
+        hintLevel={hintLevel}
+        scale={scale}
+        doneIds={doneIds}
+        selected={selected}
+        hoverTarget={hoverTarget}
+        onSelect={setSelected}
+        onHoverTargetChange={setHoverTarget}
+        onAttemptPlace={attemptPlace}
+      />
+    );
+  }
+
   return (
     <div
       className={`flex w-full max-w-[1360px] items-center justify-center gap-6 ${
@@ -249,6 +353,7 @@ export function DragMatchSortEngine({
             hintLevel >= 2 &&
             !isPlaced &&
             item.target === targets[0]?.id;
+          const palette = ANIMAL_CARD_PALETTES[idx % ANIMAL_CARD_PALETTES.length] ?? ANIMAL_CARD_PALETTES[0];
           return (
             <DraggableCard
               key={item.id}
@@ -266,23 +371,25 @@ export function DragMatchSortEngine({
               }}
               onDropTarget={attemptPlace}
               onHoverTargetChange={setHoverTarget}
-              className="flex min-w-[175px] flex-col items-center gap-2 px-5 py-4"
+              className={`flex min-w-[180px] flex-col items-center gap-2 rounded-[30px] border-[4px] px-5 py-4 transition-all ${palette.card}`}
             >
-              <ItemPicture
-                picture={item.picture}
-                id={item.id}
-                label={item.label[language]}
-                size={
-                  slug === "big-small"
-                    ? item.target === "big"
-                      ? 118
-                      : 54
-                    : 82
-                }
-              />
+              <span className="flex h-[96px] w-[96px] items-center justify-center rounded-full bg-white/75 shadow-inner">
+                <ItemPicture
+                  picture={item.picture}
+                  id={item.id}
+                  label={item.label[language]}
+                  size={
+                    slug === "big-small"
+                      ? item.target === "big"
+                        ? 106
+                        : 52
+                      : 84
+                  }
+                />
+              </span>
               <span
-                className={`font-bold text-slate-800 ${
-                  language === "hi" ? "font-hindi text-[28px]" : "text-[26px]"
+                className={`font-bold text-slate-900 ${
+                  language === "hi" ? "font-hindi text-[28px]" : "ww-display text-[26px]"
                 }`}
               >
                 {isPlaced ? `✓ ${item.label[language]}` : item.label[language]}

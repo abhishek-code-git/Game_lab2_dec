@@ -5,12 +5,14 @@ import { OfflineRegistrar } from "@/components/offline-registrar";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "The Centennial Game Lab",
-  description: "Teacher-led preschool learning activities and school tools.",
+  title: "The Centennial School | Centennial Discovery and Play Hub",
+  description:
+    "Shriram Centennial Education Foundation — Play with purpose. Learning with wonder. Learn for life.",
   icons: { icon: { url: "/favicon.png", type: "image/png" } },
   openGraph: {
-    title: "The Centennial Game Lab",
-    description: "Teacher-led preschool learning activities and school tools.",
+    title: "The Centennial School | Centennial Discovery and Play Hub",
+    description:
+      "Shriram Centennial Education Foundation — Play with purpose. Learning with wonder. Learn for life.",
     type: "website",
   },
 };

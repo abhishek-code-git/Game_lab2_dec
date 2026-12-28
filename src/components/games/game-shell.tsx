@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import confetti from "canvas-confetti";
 import { Hand, HelpCircle, Lock, Pause, Play, RotateCcw, Sparkles, Volume2 } from "lucide-react";
 import type { ExpandedConfig } from "@/lib/expanded-games";
+import { inferCurriculumForGame } from "@/lib/curriculum-preschool-1";
 import type { Language } from "@/lib/i18n";
 import { MAX_CONFETTI_PARTICLES, MOTION_TRANSITIONS } from "@/lib/motion-tokens";
 import {
@@ -113,6 +114,10 @@ export function GameShell({
   const isHindi = lang === "hi";
   const locked = isInputLocked(state);
   const characterId = (config.__play?.character as CharacterId | undefined) ?? "wonder";
+  const curriculumInfo = useMemo(
+    () => inferCurriculumForGame({ slug, category: config.category }),
+    [slug, config.category],
+  );
 
   // Observe viewport size without resetting game state (A3)
   useEffect(() => {
@@ -177,8 +182,8 @@ export function GameShell({
 
     if (state.phase === "intro") {
       const introLine = isHindi
-        ? `नमस्ते! चलो ${titleHi} खेलते हैं।`
-        : `Hello! Let's play ${titleEn}.`;
+        ? `द सेंटेंनियल स्कूल में आपका स्वागत है! आओ ${titleHi} सीखें।`
+        : `Welcome to The Centennial School! Let's learn ${titleEn}.`;
       setCaption(introLine);
       return;
     }
@@ -574,13 +579,17 @@ export function GameShell({
                 <WonderCharacter character={characterId} state={isSpeaking ? "talk" : "wave"} size={140} />
               </div>
 
-              {/* Bilingual Title */}
+              {/* Bilingual Title & Preschool Syllabus Concept */}
               <div>
                 <h1 className="ww-display text-[48px] leading-tight font-bold text-slate-900">
                   {titleEn}
                 </h1>
                 <p className="font-hindi mt-2 text-[34px] leading-[1.45] font-semibold text-violet-700">
                   {titleHi}
+                </p>
+                <p className="mt-2 inline-block rounded-full bg-emerald-50 px-4 py-1 text-[16px] font-bold text-emerald-900">
+                  📚 {curriculumInfo.curricularGoal} · {curriculumInfo.competencyCode} ·{" "}
+                  {isHindi ? curriculumInfo.learningObjectiveHi : curriculumInfo.learningObjectiveEn}
                 </p>
               </div>
 

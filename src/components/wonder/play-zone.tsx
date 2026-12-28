@@ -31,7 +31,14 @@ import {
   syncPendingPlayWrites,
   type PlaySessionSnapshot,
 } from "@/lib/play-session";
-import { setVoiceSettings, speakPrompt, stopAllAudio } from "@/lib/sound";
+import {
+  getVoiceSettings,
+  isAudioMuted,
+  setAudioMuted,
+  setVoiceSettings,
+  speakPrompt,
+  stopAllAudio,
+} from "@/lib/sound";
 import { verifyExitPin } from "@/lib/teachers.functions";
 import { EngineStage } from "@/components/games/engine-stage";
 import { GameShell } from "@/components/games/game-shell";
@@ -88,6 +95,9 @@ export function PlayPage(): ReactElement {
   const [showQuickObsDrawer, setShowQuickObsDrawer] = useState(false);
   const [savingQuickObs, setSavingQuickObs] = useState(false);
   const [quickObsToast, setQuickObsToast] = useState("");
+  const [audioMuted, setAudioMutedState] = useState(() => isAudioMuted());
+  const [audioVolume, setAudioVolume] = useState(() => getVoiceSettings().volume);
+  const [confirmLeaveTarget, setConfirmLeaveTarget] = useState<"home" | "exit" | null>(null);
 
   const [slug, setSlug] = useState("find-colour");
   const [titleEn, setTitleEn] = useState("Find the Colour");
@@ -603,7 +613,7 @@ export function PlayPage(): ReactElement {
   if (!ready) {
     return (
       <main className="flex h-dvh w-screen items-center justify-center bg-sky-100 text-[28px] font-bold text-slate-800">
-        Loading Wonder World…
+        Loading The Centennial School…
       </main>
     );
   }
@@ -847,17 +857,58 @@ export function PlayPage(): ReactElement {
           language={state.language}
           interactionMode={interactionMode}
           paused={state.paused}
+          muted={audioMuted}
+          volume={audioVolume}
           onToggleInteractionMode={() =>
             setInteractionMode((m) =>
               m === "teacher-led" ? "touchscreen" : m === "touchscreen" ? "both" : "teacher-led",
             )
           }
           onGoHome={() => {
+            const inProgress =
+              state.phase === "awaiting-input" ||
+              state.phase === "feedback" ||
+              state.phase === "next-task";
+            if (inProgress && state.roundIndex > 0) {
+              setConfirmLeaveTarget("home");
+              return;
+            }
             stopAllAudio();
             setActiveLessonStepIdx(-1);
             setShowClassroomHome(true);
           }}
           onReplayAudio={() => speakPrompt(state.currentRound.data.prompt[state.language], state.language)}
+          onHint={() => dispatch({ type: "REQUEST_HELP" })}
+          onNextQuestion={() => {
+            if (state.phase === "intro") {
+              dispatch({ type: "START_PLAY" });
+            } else if (state.phase === "awaiting-input") {
+              dispatch({ type: "SUBMIT_CORRECT", metrics: { teacher_advanced: 1 } });
+            }
+          }}
+          onRandomQuestion={() => {
+            const randSeed = Math.floor((Date.now() + state.roundIndex * 31) % 1_000_000) + 13;
+            const nextRound = generateRound(config, state.gentleLevel, randSeed, {
+              ageBand,
+              usedTaskKeys: state.usedTaskKeys,
+              roundIndex: state.roundIndex,
+            });
+            dispatch({ type: "SET_LEVEL", level: state.gentleLevel, nextRound });
+          }}
+          onToggleMute={() => {
+            const next = !audioMuted;
+            setAudioMuted(next);
+            setAudioMutedState(next);
+          }}
+          onChangeVolume={(vol) => {
+            const prev = getVoiceSettings();
+            setVoiceSettings({ ...prev, volume: vol });
+            setAudioVolume(vol);
+            if (audioMuted && vol > 0) {
+              setAudioMuted(false);
+              setAudioMutedState(false);
+            }
+          }}
           onToggleLanguage={() =>
             dispatch({ type: "SWITCH_LANGUAGE", language: state.language === "en" ? "hi" : "en" })
           }
@@ -865,6 +916,14 @@ export function PlayPage(): ReactElement {
           onRestart={() => handleRestart(1)}
           onOpenQuickObservation={() => setShowQuickObsDrawer(true)}
           onExit={() => {
+            const inProgress =
+              state.phase === "awaiting-input" ||
+              state.phase === "feedback" ||
+              state.phase === "next-task";
+            if (inProgress && state.roundIndex > 0 && !isPreview) {
+              setConfirmLeaveTarget("exit");
+              return;
+            }
             if (isPreview) {
               const dest =
                 sessionStorage.getItem("wonder-world-preview-return") === "teacher"
@@ -878,6 +937,56 @@ export function PlayPage(): ReactElement {
             setShowPin(true);
           }}
         />
+      )}
+
+      {confirmLeaveTarget && (
+        <div
+          className="fixed inset-0 z-[95] grid place-items-center bg-slate-900/50 p-5 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Leave unsaved classroom activity"
+        >
+          <div className="ww-panel w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
+            <h3 className="ww-display text-xl text-slate-900">
+              {state.language === "hi"
+                ? "गतिविधि से बाहर निकलें?"
+                : "Leave current activity?"}
+            </h3>
+            <p className="text-sm text-slate-600">
+              {state.language === "hi"
+                ? "इस गतिविधि के कुछ प्रश्न अभी बाकी हैं। आपकी अब तक की प्रगति सहेज ली जाएगी।"
+                : "There are still rounds remaining in this lesson. Your partial progress will be saved safely."}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setConfirmLeaveTarget(null)}
+              >
+                {state.language === "hi" ? "वापस खेलें" : "Stay in Activity"}
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  const target = confirmLeaveTarget;
+                  setConfirmLeaveTarget(null);
+                  void handleSaveSession(state);
+                  stopAllAudio();
+                  if (target === "home") {
+                    setActiveLessonStepIdx(-1);
+                    setShowClassroomHome(true);
+                  } else {
+                    setPin("");
+                    setPinError("");
+                    setShowPin(true);
+                  }
+                }}
+              >
+                {state.language === "hi" ? "सहेजकर बाहर जाएँ" : "Save & Continue"}
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
 
       {quickObsToast && (

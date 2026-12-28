@@ -35,6 +35,7 @@ export const TRACE_STROKES: Record<string, string[]> = {
   v:['M65 120 L150 250 L235 120'],w:['M40 120 L90 250 L150 160 L210 250 L260 120'],x:['M75 120 L225 250','M225 120 L75 250'],
   y:['M65 120 L150 250','M235 120 L115 310'],z:['M75 120 L225 120 L75 250 L225 250'],
   circle:['M150 55 C25 55 25 245 150 245 C275 245 275 55 150 55'],square:['M65 65 L235 65 L235 235 L65 235 L65 65'],triangle:['M150 55 L250 245 L50 245 L150 55'],star:['M150 40 L180 115 L260 115 L195 165 L220 245 L150 200 L80 245 L105 165 L40 115 L120 115 L150 40'],
+  standing:['M150 45 L150 255'],sleeping:['M50 150 L250 150'],slant:['M70 55 L230 245'],
   line:['M50 150 L250 150'],zigzag:['M40 220 L90 80 L140 220 L190 80 L240 220'],curve:['M40 220 C40 40 260 40 260 220'],loop:['M40 220 C40 30 145 30 145 150 C145 270 250 270 250 80'],maze:['M40 240 L40 160 L120 160 L120 70 L210 70 L210 200 L265 200'],dots:['M65 210 L100 125 L150 65 L200 125 L235 210 L65 210']
 };
 // Hand-authored centerline strokes, in teaching order; no fonts or remote assets required.
@@ -182,6 +183,60 @@ export function getTracingGuideMeta(character: string): TracingGuideMeta {
       wordHi: `${clean} — ${enInfo.word}`,
       spokenEn: `Letter ${upper}, for ${enInfo.word}. Start at the green dot and trace neatly.`,
       spokenHi: `अक्षर ${clean}, ${enInfo.word}। हरे बिंदु से शुरू करके अक्षर पर चलाओ।`,
+    };
+  }
+  const preWritingMeta: Record<string, { icon: string; en: string; hi: string; spokenEn: string; spokenHi: string }> = {
+    standing: {
+      icon: "⬇️",
+      en: "Standing Line (Top to Bottom)",
+      hi: "खड़ी रेखा (ऊपर से नीचे)",
+      spokenEn: "Standing line! Start at the top green dot and draw straight down.",
+      spokenHi: "खड़ी रेखा! हरे बिंदु से शुरू करके ऊपर से सीधे नीचे आओ।",
+    },
+    sleeping: {
+      icon: "➡️",
+      en: "Sleeping Line (Left to Right)",
+      hi: "लेटी रेखा (बाएँ से दाएँ)",
+      spokenEn: "Sleeping line! Start at the green dot and slide straight across.",
+      spokenHi: "लेटी रेखा! हरे बिंदु से शुरू करके बाएँ से दाएँ चलो।",
+    },
+    slant: {
+      icon: "↘️",
+      en: "Slanting Line",
+      hi: "तिरछी रेखा",
+      spokenEn: "Slanting line! Slide neatly downward from top-left to bottom-right.",
+      spokenHi: "तिरछी रेखा! ऊपर से धीरे-धीरे नीचे की ओर तिरछी रेखा खींचो।",
+    },
+    curve: {
+      icon: "🌈",
+      en: "Rainbow Curve",
+      hi: "घुमावदार रेखा",
+      spokenEn: "Curve! Trace smoothly up and down like a rainbow.",
+      spokenHi: "घुमावदार रेखा! इंद्रधनुष की तरह गोल घुमाओ।",
+    },
+    zigzag: {
+      icon: "⚡",
+      en: "Zigzag Mountains",
+      hi: "टेढ़ी-मेढ़ी रेखा",
+      spokenEn: "Zigzag! Go up, down, up, and down neatly.",
+      spokenHi: "टेढ़ी-मेढ़ी रेखा! ऊपर-नीचे पहाड़ की तरह चलो।",
+    },
+    loop: {
+      icon: "〰️",
+      en: "Flowing Loops",
+      hi: "लहरदार लूप",
+      spokenEn: "Loops! Curve smoothly around each wave.",
+      spokenHi: "लहरदार रेखा! गोल घुमाते हुए आगे बढ़ो।",
+    },
+  };
+  const preMeta = preWritingMeta[clean];
+  if (preMeta) {
+    return {
+      icon: preMeta.icon,
+      wordEn: preMeta.en,
+      wordHi: preMeta.hi,
+      spokenEn: preMeta.spokenEn,
+      spokenHi: preMeta.spokenHi,
     };
   }
   return {

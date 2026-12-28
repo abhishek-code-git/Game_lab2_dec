@@ -19,12 +19,20 @@ export type PlayItem = {
   visualIcon?: string | undefined;
 };
 export type VisualAidConfig = {
-  kind: "addition" | "number-line" | "phonics-picture" | "spatial-scene" | "solar-system";
+  kind:
+    | "addition"
+    | "number-line"
+    | "phonics-picture"
+    | "spatial-scene"
+    | "solar-system"
+    | "colour-swatch"
+    | "ten-frame";
   leftCount?: number | undefined;
   rightCount?: number | undefined;
   icon?: string | undefined;
   word?: string | undefined;
   hiWord?: string | undefined;
+  hex?: string | undefined;
   nums?: number[] | undefined;
   missingIndex?: number | undefined;
   spatialRelation?: "in" | "up" | "under" | "on" | undefined;
@@ -127,7 +135,7 @@ export const TRACE_ALPHABETS: Record<string, string[]> = {
     ...HINDI_WORDS_TRACE,
   ],
   "trace-shapes": ["circle", "square", "triangle", "star"],
-  "pre-writing": ["line", "zigzag", "curve", "loop"],
+  "pre-writing": ["standing", "sleeping", "slant", "curve", "zigzag", "loop"],
   "maze-paths": ["maze"],
   "join-dots": ["dots"],
   "sand-writing": letters,
@@ -178,7 +186,7 @@ function buildDefaultVoice(slug: string, enPrompt: string, hiPrompt: string): Re
     instructions: [
       bi(enPrompt, hiPrompt),
       bi(`Let's try: ${enPrompt}`, `आओ खेलें: ${hiPrompt}`),
-      bi(`Wonder says: ${enPrompt}`, `वंडर कहता है: ${hiPrompt}`),
+      bi(`Centennial Owl says: ${enPrompt}`, `सेंटेंनियल उल्लू कहता है: ${hiPrompt}`),
     ],
     praise: [
       bi("Lovely job!", "वाह! बहुत अच्छा!"),
@@ -307,13 +315,14 @@ function buildTasks(slug: string): EngineTaskConfig[] {
         break;
       }
       case "number-bubbles":
-        ts.push(
-          choice(
-            bi(`Pop number ${n}.`, `संख्या ${n} का बुलबुला फोड़ो।`),
+        ts.push({
+          ...choice(
+            bi(`Count the dots and pop number ${n}.`, `बिंदु गिनकर संख्या ${n} का बुलबुला फोड़ो।`),
             [numberItem(n), numberItem(n + 1), numberItem(n - 1), numberItem(n + 2)],
             0,
           ),
-        );
+          visualAid: { kind: "ten-frame", leftCount: n, icon: "🌟" },
+        });
         break;
       case "fill-the-basket":
         ts.push(
@@ -792,7 +801,7 @@ function buildTasks(slug: string): EngineTaskConfig[] {
         const stories = [
           bi("The Lost Little Duck: Pip heard a little duck calling by the pond.", "खोई नन्ही बतख: पिप ने तालाब के पास बतख की आवाज़ सुनी।"),
           bi("Momo and the Tiny Seed: Momo found a seed beside the path.", "मोमो और छोटा बीज: मोमो को रास्ते में बीज मिला।"),
-          bi("The Sharing Picnic: Wonder packed a picnic and Pip arrived.", "मिल-बाँटकर पिकनिक: वंडर पिकनिक लाया और पिप आया।"),
+          bi("The Sharing Picnic: Chintu packed a picnic and Pip arrived.", "मिल-बाँटकर पिकनिक: चिंटू पिकनिक लाया और पिप आया।"),
         ];
         ts.push(
           task(
@@ -1029,9 +1038,21 @@ function buildTasks(slug: string): EngineTaskConfig[] {
         break;
       case "find-all-colour": {
         const hunts = [
-          choice(bi("Look at the fruits & veggies! Tap the RED ♥ one.", "इनमें लाल ♥ रंग वाली चीज़ चुनो!"), [item("apple", "🍎", "Apple", "सेब"), item("mango", "🥭", "Mango", "आम"), item("broccoli", "🥦", "Broccoli", "ब्रोकली")], 0),
-          choice(bi("Which fruit is bright YELLOW ★? Tap it!", "इनमें पीले ★ रंग का फल चुनो!"), [item("banana", "🍌", "Banana", "केला"), item("tomato", "🍅", "Tomato", "टमाटर"), item("grapes", "🍇", "Grapes", "अंगूर")], 0),
-          choice(bi("Which friend is GREEN ♣? Tap it!", "इनमें हरे ♣ रंग का पक्षी चुनो!"), [item("parrot", "🦜", "Parrot", "तोता"), item("orange", "🍊", "Orange", "संतरा"), item("sun", "☀️", "Sun", "सूरज")], 0),
+          task(
+            bi("Look at the Red clue! Tap the RED ♥ one.", "लाल ♥ रंग देखो और सही वस्तु चुनो!"),
+            [item("apple", "🍎", "Apple", "सेब", undefined, true), item("mango", "🥭", "Mango", "आम"), item("broccoli", "🥦", "Broccoli", "ब्रोकली")],
+            { visualAid: { kind: "colour-swatch", hex: "#EF4444", icon: "♥", word: "Red", hiWord: "लाल" } },
+          ),
+          task(
+            bi("Look at the Yellow clue! Tap the YELLOW ★ fruit.", "पीला ★ रंग देखो और सही फल चुनो!"),
+            [item("banana", "🍌", "Banana", "केला", undefined, true), item("tomato", "🍅", "Tomato", "टमाटर"), item("grapes", "🍇", "Grapes", "अंगूर")],
+            { visualAid: { kind: "colour-swatch", hex: "#EAB308", icon: "★", word: "Yellow", hiWord: "पीला" } },
+          ),
+          task(
+            bi("Look at the Green clue! Tap the GREEN ♣ friend.", "हरा ♣ रंग देखो और सही मित्र चुनो!"),
+            [item("parrot", "🦜", "Parrot", "तोता", undefined, true), item("orange", "🍊", "Orange", "संतरा"), item("sun", "☀️", "Sun", "सूरज")],
+            { visualAid: { kind: "colour-swatch", hex: "#22C55E", icon: "♣", word: "Green", hiWord: "हरा" } },
+          ),
         ];
         ts.push(hunts[r % hunts.length]!);
         break;
@@ -1062,14 +1083,14 @@ function buildTasks(slug: string): EngineTaskConfig[] {
           ),
         );
         break;
-      case "sort-shapes-2d":
-        ts.push(
+      case "sort-shapes-2d": {
+        const shapeRounds = [
           match(
             bi("Sort objects into Circle, Square, or Triangle trays!", "गोला, वर्ग और त्रिभुज के खानों में वस्तुएँ रखो!"),
             [
               item("clock", "🕒", "Round Clock", "गोल घड़ी", "circle"),
-              item("toy", "🎲", "Square Block", "चौकोर ब्लॉक", "square"),
-              item("pizza", "🔺", "Triangle Flag", "तिकोनी झंडी", "triangle"),
+              item("dice", "🎲", "Square Block", "चौकोर ब्लॉक", "square"),
+              item("pyramid", "🔺", "Triangle Flag", "तिकोनी झंडी", "triangle"),
             ],
             [
               item("circle", "●", "Circle Tray", "गोला"),
@@ -1077,8 +1098,36 @@ function buildTasks(slug: string): EngineTaskConfig[] {
               item("triangle", "▲", "Triangle Tray", "त्रिभुज"),
             ],
           ),
-        );
+          match(
+            bi("Count the corners! Sort into Circle, Triangle, or Rectangle.", "कोने गिनो! गोला, त्रिभुज या आयत में रखो।"),
+            [
+              item("sun", "☀️", "Round Sun", "गोल सूरज", "circle"),
+              item("book", "📖", "Long Book", "आयत किताब", "rectangle"),
+              item("samosa", "🔺", "Samosa Slice", "समोसा", "triangle"),
+            ],
+            [
+              item("circle", "●", "Circle Tray", "गोला"),
+              item("rectangle", "■", "Rectangle Tray", "आयत"),
+              item("triangle", "▲", "Triangle Tray", "त्रिभुज"),
+            ],
+          ),
+          match(
+            bi("Find curved & straight sides! Match each shape tray.", "गोल और सीधी भुजाएँ ढूँढकर सही खाने में रखो!"),
+            [
+              item("sphere", "⚽", "Ball", "गेंद", "circle"),
+              item("box", "📦", "Square Box", "चौकोर डिब्बा", "square"),
+              item("cone", "🎉", "Party Hat", "जन्मदिन टोपी", "triangle"),
+            ],
+            [
+              item("circle", "●", "Circle Tray", "गोला"),
+              item("square", "■", "Square Tray", "वर्ग"),
+              item("triangle", "▲", "Triangle Tray", "त्रिभुज"),
+            ],
+          ),
+        ];
+        ts.push(shapeRounds[r % shapeRounds.length]!);
         break;
+      }
       case "assemble-shape-scene":
         ts.push(
           task(
@@ -1115,7 +1164,7 @@ function buildTasks(slug: string): EngineTaskConfig[] {
         const prompts = [
           choice(bi("Who reads stories and loves you at home? Your Family!", "घर पर कहानी कौन सुनाता है? हमारा परिवार!"), [item("house", "🏡", "My Family", "मेरा परिवार"), item("bus", "🚌", "School Bus", "स्कूल बस"), item("tree", "🌳", "Park Tree", "पेड़")], 0),
           choice(bi("What do we pack for school with our name label?", "हम अपने नाम के साथ स्कूल क्या ले जाते हैं?"), [item("bag", "🎒", "My School Bag", "मेरा बस्ता"), item("bed", "🛏", "Bed", "बिस्तर"), item("pot", "🥣", "Cooking Pot", "कड़ाही")], 0),
-          choice(bi("Tap your friendly animal friend card: Wonder Owl!", "अपने प्यारे मित्र वंडर उल्लू को चुनें!"), [item("owl", "🦉", "Wonder Owl", "वंडर उल्लू"), item("broom", "🧹", "Broom", "झाड़ू"), item("car", "🚗", "Car", "गाड़ी")], 0),
+          choice(bi("Tap your friendly animal friend card: Centennial Owl!", "अपने प्यारे मित्र सेंटेंनियल उल्लू को चुनें!"), [item("owl", "🦉", "Centennial Owl", "सेंटेंनियल उल्लू"), item("broom", "🧹", "Broom", "झाड़ू"), item("car", "🚗", "Car", "गाड़ी")], 0),
         ];
         ts.push(prompts[r % prompts.length]!);
         break;
@@ -1276,7 +1325,7 @@ function buildTasks(slug: string): EngineTaskConfig[] {
         ts.push(
           choice(
             bi("Find the friendly owl.", "प्यारा उल्लू खोजो।"),
-            [item("owl", "🦉", "Wonder", "वंडर"), item("rabbit", "🐇", "Pip", "पिप")],
+            [item("owl", "🦉", "Centennial Owl", "सेंटेंनियल उल्लू"), item("rabbit", "🐇", "Pip", "पिप")],
             0,
           ),
         );
@@ -1323,12 +1372,13 @@ export const expandedConfigSchema = z.object({
         free: z.boolean().optional(),
         visualAid: z
           .object({
-            kind: z.enum(["addition", "number-line", "phonics-picture", "spatial-scene", "solar-system"]),
+            kind: z.enum(["addition", "number-line", "phonics-picture", "spatial-scene", "solar-system", "colour-swatch", "ten-frame"]),
             leftCount: z.number().optional(),
             rightCount: z.number().optional(),
             icon: z.string().optional(),
             word: z.string().optional(),
             hiWord: z.string().optional(),
+            hex: z.string().optional(),
             nums: z.array(z.number()).optional(),
             missingIndex: z.number().optional(),
             spatialRelation: z.enum(["in", "up", "under", "on"]).optional(),

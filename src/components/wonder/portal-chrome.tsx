@@ -9,6 +9,8 @@ import {
   CalendarDays,
   CheckCheck,
   ClipboardCheck,
+  Coins,
+  Compass,
   Gamepad2,
   GraduationCap,
   Home,
@@ -19,6 +21,7 @@ import {
   School,
   Search,
   Settings,
+  Sparkles,
   Tablet,
   Users,
   Wrench,
@@ -43,21 +46,31 @@ export function navIcon(item: string): ReactElement {
   switch (item) {
     case "Dashboard":
       return <LayoutDashboard className={cls} />;
+    case "Introduction":
+      return <Sparkles className={cls} />;
+    case "Finance":
+      return <Coins className={cls} />;
+    case "Setup Plan":
+      return <Compass className={cls} />;
     case "Home":
       return <Home className={cls} />;
     case "Teachers":
       return <GraduationCap className={cls} />;
     case "Students":
-      return <Users className={cls} />;
     case "Classes":
+    case "Classes & Students":
     case "My Classes":
       return <School className={cls} />;
     case "Games":
     case "Game Library":
+    case "Lessons & Games":
       return <Gamepad2 className={cls} />;
     case "Assignments":
     case "Weekly Plan":
+    case "My Sessions":
       return <CalendarDays className={cls} />;
+    case "Profile":
+      return <Users className={cls} />;
     case "Announcements":
       return <Megaphone className={cls} />;
     case "Training":
@@ -104,7 +117,7 @@ export function GlobalSearchDialog(props: {
           group: "Class",
           title: c.name,
           subtitle: `Ages ${c.age_group}`,
-          target: props.mode === "owner" ? "Classes" : "My Classes",
+          target: props.mode === "owner" ? "Classes & Students" : "My Classes",
         });
       }
     }
@@ -115,7 +128,7 @@ export function GlobalSearchDialog(props: {
           group: "Student",
           title: `${s.display_name} (${s.code})`,
           subtitle: s.active ? "Active" : "Archived",
-          target: "Students",
+          target: props.mode === "owner" ? "Classes & Students" : "My Classes",
         });
       }
     }
@@ -130,7 +143,7 @@ export function GlobalSearchDialog(props: {
           group: "Activity",
           title: props.language === "hi" ? g.title_hi : g.title_en,
           subtitle: `${g.topic} · Ages ${g.age_min}–${g.age_max}`,
-          target: props.mode === "owner" ? "Games" : "Game Library",
+          target: props.mode === "owner" ? "Games" : "Lessons & Games",
         });
       }
     }
@@ -380,7 +393,7 @@ export function MobileBottomNav(props: {
 
   const primaryItems =
     props.mode === "owner"
-      ? ["Dashboard", "Students", "Games", "Reports"]
+      ? ["Dashboard", "Classes & Students", "Finance", "Setup Plan"]
       : ["Home", "My Classes", "Start Session", "Game Library", "Progress"];
   const overflowItems = props.allItems.filter((item) => !primaryItems.includes(item));
 

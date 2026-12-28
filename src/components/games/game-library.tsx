@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Check, Download, Eye, Heart, Layers, Pencil, Plus, Search, Sparkles } from "lucide-react";
+import { Eye, Heart, Layers, Search, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { GameRow } from "@/components/wonder/shared";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,21 +13,19 @@ import { filterGames, getGameThemes, mergeCatalogGames, type LibraryFilters } fr
 import type { Language } from "@/lib/i18n";
 import { getThemeById, resolveGameCurriculumThemes, CURRICULUM_THEMES, THEME_SECTIONS } from "@/lib/theme-library";
 import { GameArt } from "./game-art";
-import { GameEditor } from "./game-editor";
 import { ThemeCurriculumExplorer } from "./theme-curriculum-explorer";
 
 export function GameLibrary({
   games,
   language,
-  owner = false,
+  readOnly = false,
   onUse,
   onPreview,
-  onPublish,
-  onChanged,
 }: {
   games: GameRow[];
   language: Language;
   owner?: boolean;
+  readOnly?: boolean;
   onUse?: (game: GameRow) => void;
   onPreview: (game: GameRow) => Promise<void>;
   onPublish?: (game: GameRow) => Promise<void>;
@@ -45,11 +43,9 @@ export function GameLibrary({
     favouritesOnly: false,
   });
   const [favourites, setFavourites] = useState<string[]>([]);
-  const [editor, setEditor] = useState<GameRow | null | undefined>(undefined);
   const [viewMode, setViewMode] = useState<"games" | "themes">("games");
   const [curriculumThemeId, setCurriculumThemeId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [packNotice, setPackNotice] = useState("");
 
   useEffect(() => {
     void supabase
@@ -84,53 +80,9 @@ export function GameLibrary({
     else setFavourites((v) => (has ? v.filter((id) => id !== game.id) : [...v, game.id]));
   }
 
-  async function pack(game: GameRow) {
-    if (game.id.startsWith("catalog-")) return;
-    const { error: err } = await supabase
-      .from("games")
-      .update({ offline_pack: !game.offline_pack })
-      .eq("id", game.id);
-    if (err) setError(err.message);
-    else onChanged?.();
-  }
-
-  async function downloadPack() {
-    try {
-      const selected = games.filter((g) => g.offline_pack && g.status === "published");
-      const cache = await caches.open("centennial-game-assets");
-      let count = 0;
-      for (const g of selected) {
-        const cfg = resolveExpandedConfig(g.config);
-        const urls = [
-          g.cover_image,
-          ...Object.values(cfg?.audio ?? {}),
-          ...(cfg?.tasks.flatMap((t) =>
-            [...t.items, ...(t.targets ?? [])].map((i) => i.picture),
-          ) ?? []),
-        ].filter((u): u is string => !!u && /^https:\/\//.test(u));
-        for (const url of urls) {
-          const response = await fetch(url);
-          if (response.ok) {
-            await cache.put(url, response);
-            count += 1;
-          } else {
-            throw new Error("Some pictures or audio could not be downloaded.");
-          }
-        }
-      }
-      setPackNotice(
-        `${selected.length} games selected; ${count} pictures/audio cached on this device.`,
-      );
-    } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Offline pack could not be downloaded.",
-      );
-    }
-  }
-
   const catalog = mergeCatalogGames(games);
   const baseShown = filterGames(
-    owner ? catalog : catalog.filter((g) => g.status === "published"),
+    catalog.filter((g) => g.status === "published"),
     filters,
     favourites,
   );
@@ -172,18 +124,12 @@ export function GameLibrary({
             <Layers className="h-4 w-4" />
             {language === "hi" ? "पाठ्यक्रम थीम (A–F)" : "Curriculum Themes (A–F)"}
           </Button>
-          {owner && (
-            <Button onClick={() => setEditor(null)}>
-              <Plus />
-              New game
-            </Button>
-          )}
         </div>
       </div>
 
       {viewMode === "themes" ? (
         <ThemeCurriculumExplorer
-          games={owner ? catalog : catalog.filter((g) => g.status === "published")}
+          games={catalog.filter((g) => g.status === "published")}
           language={language}
           selectedThemeId={curriculumThemeId}
           onSelectTheme={(theme) => {
@@ -329,22 +275,11 @@ export function GameLibrary({
         <span className="ml-auto text-xs text-muted-foreground">
           {shown.length} activities
         </span>
-        {owner && (
-          <Button size="sm" variant="outline" onClick={() => void downloadPack()}>
-            <Download />
-            Download offline assets
-          </Button>
-        )}
       </div>
 
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
-        </p>
-      )}
-      {packNotice && (
-        <p role="status" className="text-sm text-primary">
-          {packNotice}
         </p>
       )}
 
@@ -475,63 +410,12 @@ export function GameLibrary({
                     <Eye />
                     Preview
                   </Button>
-                  {owner ? (
-                    <>
-                      {!game.id.startsWith("catalog-") && (
-                        <>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Edit game and assets"
-                            onClick={() => setEditor(game)}
-                          >
-                            <Pencil />
-                          </Button>
-                          <Button
-                            variant={
-                              game.status === "published" ? "outline" : "secondary"
-                            }
-                            size="sm"
-                            onClick={() => void onPublish?.(game)}
-                          >
-                            {game.status === "published"
-                              ? "Unpublish"
-                              : "Approve & publish"}
-                          </Button>
-                        </>
-                      )}
-                    </>
-                  ) : (
-                    <Button size="sm" onClick={() => onUse?.(game)}>
+                  {!readOnly && onUse && (
+                    <Button size="sm" onClick={() => onUse(game)}>
                       Play
                     </Button>
                   )}
                 </div>
-                {owner && (
-                  <div className="mt-3 flex items-center justify-between gap-2 text-xs">
-                    <span>
-                      {game.status === "published"
-                        ? "Published"
-                        : game.config &&
-                            typeof game.config === "object" &&
-                            !Array.isArray(game.config) &&
-                            game.config["review_state"] === "in_review"
-                          ? "In review"
-                          : "Draft"}
-                    </span>
-                    {!game.id.startsWith("catalog-") && (
-                      <label className="flex items-center gap-1.5">
-                        <input
-                          type="checkbox"
-                          checked={game.offline_pack}
-                          onChange={() => void pack(game)}
-                        />
-                        <Check className="h-3 w-3" />
-                        Offline pack
-                      </label>
-                    )}
-                  </div>
-                )}
               </div>
             </motion.article>
           );
@@ -543,13 +427,6 @@ export function GameLibrary({
         </p>
       )}
         </>
-      )}
-      {editor !== undefined && (
-        <GameEditor
-          game={editor}
-          onClose={() => setEditor(undefined)}
-          onSaved={() => onChanged?.()}
-        />
       )}
     </div>
   );

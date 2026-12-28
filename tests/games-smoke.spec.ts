@@ -80,9 +80,25 @@ test("Sign-in route supports demo accounts, bilingual switching, and responsive 
     expect(overflow).toBe(false);
   }
 
-  // Test bilingual toggle on Sign In
-  await page.getByRole("button", { name: "Change language" }).click();
-  await expect(page.getByRole("heading", { name: "साइन इन करें" })).toBeVisible();
+  // Verify new brand hierarchy, quote, 6 skill badges, dynamic greeting, and no Hindi toggle in login box
+  await expect(page.getByText("The Centennial School").first()).toBeVisible();
+  await expect(page.getByText("Shriram Centennial Education Foundation").first()).toBeVisible();
+  await expect(page.getByText("Centennial Discovery and Play Hub").first()).toBeVisible();
+  await expect(
+    page.getByText("Play with purpose. Learning with wonder. Learn for life."),
+  ).toBeVisible();
+  for (const skill of [
+    "Concentration and Thinking",
+    "Fine & Gross Motor",
+    "Social & Emotional",
+    "Language & Communication",
+    "Early Number & Pre-Literacy",
+    "Creative Imagination",
+  ]) {
+    await expect(page.getByText(skill)).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: "Change language" })).toHaveCount(0);
+  await expect(page.getByText(/Good (morning|afternoon|evening)/)).toBeVisible();
 
   expect(consoleErrors).toEqual([]);
 });
@@ -183,34 +199,55 @@ test("Acceptance Workflow: Owner class setup, Teacher curriculum recommendations
     });
   });
 
-  // 1. Owner Dashboard & Reports 6-stage pipeline
+  // 1. Principal / Franchisee Dashboard (The Centennial School, NO game editing) & Reports 6-stage pipeline
   await page.goto("/owner");
   await expect(page.getByText("The Centennial Game Lab")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("The Centennial School")).toBeVisible();
+  await expect(page.getByText("Wonder World Preschool")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Publish game" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Games" }).first().click();
+  await expect(page.getByText(/Principal \/ Franchisee View \(Read-Only\)/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "New game" })).toHaveCount(0);
+  await expect(page.getByTitle("Edit game and assets")).toHaveCount(0);
   await page.getByRole("button", { name: "Classes" }).first().click();
   await expect(page.getByText("Nursery Marigold")).toBeVisible();
   await expect(page.getByText("Preschool-I", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Reports" }).first().click();
   await expect(page.getByText("6-Stage Evidence Pipeline")).toBeVisible();
 
-  // 2. Teacher Home -> Game Library Theme Dropdown -> Weekly 42-week Planner
+  // 2. Teacher Home (5 primary nav tabs) -> Lesson Prep -> Lessons & Games Theme Dropdown -> Quick Observation -> My Sessions
   await page.goto("/teacher");
   await expect(page.getByText(/Today's Recommended Curriculum Lessons/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: /Start Smart-Board Mode/i })).toBeVisible();
-  await page.getByRole("button", { name: "Game Library" }).first().click();
+  await page.getByRole("button", { name: "Quick Observation" }).click();
+  await expect(page.getByText("Quick Classroom Observation")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("button", { name: "Lessons & Games" }).first().click();
   const themeSelect = page.getByLabel("Theme filter");
   await expect(themeSelect).toBeVisible();
   await themeSelect.selectOption("festivals");
   await expect(page.getByText("Festival Friends")).toBeVisible();
   await themeSelect.selectOption("all");
 
-  // 3. Direct Classroom Mode Smart-Board launch & Quick Observation drawer
+  await page.getByRole("button", { name: "My Sessions" }).first().click();
+  await expect(page.getByRole("button", { name: "All Sessions" })).toBeVisible();
+  await page.getByRole("button", { name: "Profile" }).first().click();
+  await expect(page.getByText("Display Language")).toBeVisible();
+
+  // 3. Direct Classroom Mode Smart-Board launch, Hide/Show bar, & Quick Observation drawer
   await page.goto("/play?classroom=1");
   await expect(page.getByText("Today's Learning Plan")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: /Start Lesson/i }).click();
   await expect(page.getByRole("button", { name: /Launch Interactive Game/i })).toBeVisible();
   await page.getByRole("button", { name: /Launch Interactive Game/i }).click();
 
-  // Verify persistent teacher toolbar & Quick Observation Drawer opens without interrupting board
+  // Verify persistent teacher toolbar Hide/Show toggle & Quick Observation Drawer opens without interrupting board
+  await expect(page.getByRole("button", { name: "Hide teacher bar" })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Hide teacher bar" }).click();
+  await expect(page.getByRole("button", { name: "Show teacher bar" })).toBeVisible();
+  await page.getByRole("button", { name: "Show teacher bar" }).click();
+
   await expect(page.getByRole("button", { name: "Log Observation" })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Log Observation" }).click();
   await expect(page.getByText("Record Classroom Observation")).toBeVisible();
@@ -221,7 +258,7 @@ test("Acceptance Workflow: Owner class setup, Teacher curriculum recommendations
 test("Interactive Hindi tracing groove-stencil, concept-teaching visuals, and pyramid tiers work cleanly", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   const consoleErrors: string[] = [];
   page.on("console", (msg) => {
     if (msg.type() === "error") consoleErrors.push(msg.text());
@@ -308,6 +345,51 @@ test("Interactive Hindi tracing groove-stencil, concept-teaching visuals, and py
   await page.getByTestId("game-play-button").click();
   await expect(page.locator('[aria-label="Step-by-step pyramid structure"]')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("Stone Conveyor — Pick next pyramid layer")).toBeVisible();
+  await page.getByRole("button", { name: "Close Runner" }).click();
+
+  // 4. Verify pre-writing tracing renders guide, downward/path ink on fillCanvas, and Ready state
+  const preCard = page.locator('[data-qa-game="pre-writing"]');
+  await preCard.scrollIntoViewIfNeeded();
+  await preCard.getByRole("button", { name: "Play" }).click();
+  await page.getByTestId("game-play-button").click();
+  const preCanvas = page.locator('canvas[aria-label^="Trace "]');
+  await expect(preCanvas).toBeVisible({ timeout: 15_000 });
+  const preBox = await preCanvas.boundingBox();
+  const svgPts = await preCanvas.evaluate((el) => {
+    const stageDiv = el.parentElement;
+    const guide = stageDiv?.querySelector("path[data-guide]") as SVGPathElement | null;
+    if (!guide) return [];
+    const len = guide.getTotalLength();
+    return Array.from({ length: 14 }, (_, i) => {
+      const p = guide.getPointAtLength((i / 13) * len);
+      return { nx: p.x / 300, ny: p.y / 300 };
+    });
+  });
+  expect(svgPts.length).toBeGreaterThan(4);
+  if (preBox && svgPts.length > 0) {
+    await page.mouse.move(preBox.x + svgPts[0]!.nx * preBox.width, preBox.y + svgPts[0]!.ny * preBox.height);
+    await page.mouse.down();
+    for (let i = 1; i < svgPts.length; i++) {
+      await page.mouse.move(preBox.x + svgPts[i]!.nx * preBox.width, preBox.y + svgPts[i]!.ny * preBox.height, { steps: 3 });
+    }
+    await page.mouse.up();
+  }
+  const paintedPixels = await preCanvas.evaluate((el) => {
+    const canvases = el.parentElement ? Array.from(el.parentElement.querySelectorAll("canvas")) : [];
+    const fill = canvases[1] as HTMLCanvasElement | undefined;
+    const ctx = fill?.getContext("2d");
+    if (!fill || !ctx) return 0;
+    const data = ctx.getImageData(0, 0, fill.width, fill.height).data;
+    let count = 0;
+    for (let i = 3; i < data.length; i += 40) {
+      if ((data[i] ?? 0) > 20) count += 1;
+    }
+    return count;
+  });
+  expect(paintedPixels).toBeGreaterThan(20);
+  await expect(page.getByText("Ready!")).toBeVisible({ timeout: 10_000 });
+  await page.locator('[data-engine-action="complete"]').click();
+  await expect(page.getByText(/round=2\/3/)).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Close Runner" }).click();
 
   expect(consoleErrors).toEqual([]);

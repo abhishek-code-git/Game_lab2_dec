@@ -31,7 +31,7 @@ export type SpeechState = {
 };
 
 let audioCtx: AudioContext | null = null;
-let voiceSettings: VoiceSettingsValue = { en: "", hi: "", rate: 0.85, volume: 0.5 };
+let voiceSettings: VoiceSettingsValue = { en: "", hi: "", rate: 0.72, volume: 0.55 };
 let activeAudio: HTMLAudioElement | null = null;
 let speechState: SpeechState = { speaking: false, caption: "", language: "en" };
 let paused = false;
@@ -70,7 +70,7 @@ export function getSpeechState(): SpeechState {
 export function setVoiceSettings(settings: VoiceSettingsValue): void {
   voiceSettings = {
     ...settings,
-    rate: Math.max(0.65, Math.min(1.1, settings.rate)),
+    rate: Math.max(0.55, Math.min(1.0, settings.rate)),
     volume: Math.max(0, Math.min(0.6, settings.volume)),
     muted: Boolean(settings.muted ?? voiceSettings.muted),
   };
@@ -405,7 +405,7 @@ function speakWithSynthesis(text: string, language: Language, onDone?: () => voi
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = language === "hi" ? "hi-IN" : "en-IN";
     utterance.rate = voiceSettings.rate;
-    utterance.pitch = 1.1;
+    utterance.pitch = 1.05;
     utterance.volume = Math.min(0.6, voiceSettings.volume);
     const voices = window.speechSynthesis.getVoices();
     const preferred = voices.find((v) => v.voiceURI === voiceSettings[language]);
@@ -434,7 +434,8 @@ function speakWithSynthesis(text: string, language: Language, onDone?: () => voi
     window.speechSynthesis.speak(utterance);
 
     // Safety guard in case speechSynthesis never fires onend (common on headless/some browsers).
-    const maxWait = Math.min(6000, Math.max(1200, text.length * 65));
+    // Scaled for slower, child-friendly speech rates so sentences are never clipped mid-word.
+    const maxWait = Math.min(12000, Math.max(2000, text.length * 105));
     speechFallbackTimer = setTimeout(finish, maxWait);
   } catch {
     notifySpeechState({ speaking: false, caption: text, language });
@@ -475,27 +476,34 @@ export function playAcousticSignature(sig: AcousticSignature): void {
 
     switch (sig) {
       case "cow-moo":
-        tone(165, 130, 0, 0.55, "sawtooth", vol * 0.55);
+        tone(175, 138, 0, 0.85, "sawtooth", vol * 0.65);
+        tone(140, 128, 0.72, 0.45, "triangle", vol * 0.55);
         break;
       case "dog-woof":
-        tone(340, 150, 0, 0.12, "triangle", vol);
-        tone(380, 160, 0.18, 0.14, "triangle", vol);
+        tone(340, 150, 0, 0.16, "triangle", vol * 1.1);
+        tone(380, 160, 0.28, 0.18, "triangle", vol * 1.1);
+        tone(360, 155, 0.58, 0.16, "triangle", vol);
         break;
       case "cat-meow":
-        tone(520, 780, 0, 0.14, "sine", vol);
-        tone(780, 440, 0.14, 0.24, "sine", vol);
+        // Warm, unmistakable two-part meow contour with soft harmonic body.
+        tone(460, 820, 0, 0.22, "triangle", vol * 1.15);
+        tone(820, 420, 0.2, 0.36, "triangle", vol * 1.1);
+        tone(490, 760, 0.68, 0.18, "sine", vol * 0.95);
+        tone(760, 400, 0.84, 0.3, "sine", vol * 0.9);
         break;
       case "elephant-trumpet":
-        tone(290, 620, 0, 0.18, "sawtooth", vol * 0.6);
-        tone(620, 460, 0.18, 0.28, "sawtooth", vol * 0.55);
+        tone(280, 640, 0, 0.28, "sawtooth", vol * 0.65);
+        tone(640, 440, 0.26, 0.42, "sawtooth", vol * 0.6);
         break;
       case "duck-quack":
-        tone(420, 320, 0, 0.1, "sawtooth", vol * 0.5);
-        tone(430, 310, 0.16, 0.11, "sawtooth", vol * 0.5);
+        tone(420, 310, 0, 0.14, "sawtooth", vol * 0.55);
+        tone(435, 315, 0.24, 0.14, "sawtooth", vol * 0.55);
+        tone(425, 300, 0.48, 0.16, "sawtooth", vol * 0.55);
         break;
       case "bird-chirp":
-        tone(1450, 2100, 0, 0.08, "sine", vol * 0.85);
-        tone(1600, 2300, 0.14, 0.08, "sine", vol * 0.85);
+        tone(1450, 2100, 0, 0.11, "sine", vol * 0.9);
+        tone(1600, 2300, 0.2, 0.11, "sine", vol * 0.9);
+        tone(1520, 2200, 0.42, 0.12, "sine", vol * 0.85);
         break;
       case "owl-hoot":
         tone(390, 370, 0, 0.22, "sine", vol);
@@ -625,10 +633,18 @@ export function playAudioManifestKey(
       if (isAudioMuted() || paused) return;
       const audio = new Audio(resolvedSrc);
       activeAudio = audio;
-      audio.volume = Math.min(0.6, Math.max(0.2, voiceSettings.volume));
+      audio.volume = Math.min(0.85, Math.max(0.45, voiceSettings.volume * 1.35));
+      try {
+        audio.playbackRate = 0.92;
+        if ("preservesPitch" in audio) {
+          (audio as HTMLAudioElement & { preservesPitch: boolean }).preservesPitch = true;
+        }
+      } catch {
+        // Ignore if browser disallows setting playbackRate before load.
+      }
 
       let completed = false;
-      const finishClip = () => {
+      const finishClip = (delayMs = 420) => {
         if (completed) return;
         completed = true;
         if (activeClipTimer !== null) {
@@ -644,21 +660,28 @@ export function playAudioManifestKey(
           }
           activeAudio = null;
         }
-        speakAfter();
+        if (paused || isAudioMuted()) {
+          opts?.onDone?.();
+          return;
+        }
+        activeClipTimer = setTimeout(() => {
+          activeClipTimer = null;
+          speakAfter();
+        }, delayMs);
       };
 
-      audio.onended = finishClip;
+      audio.onended = () => finishClip(420);
       audio.onerror = () => {
         if (activeAudio === audio) activeAudio = null;
         if (entry.acoustic) playAcousticSignature(entry.acoustic);
-        speakAfter();
+        finishClip(entry.acoustic ? 950 : 250);
       };
-      const clipCap = opts?.maxClipMs ?? 2400;
-      activeClipTimer = setTimeout(finishClip, clipCap);
+      const clipCap = opts?.maxClipMs ?? 5200;
+      activeClipTimer = setTimeout(() => finishClip(350), clipCap);
       void audio.play().catch(() => {
         if (activeAudio === audio) activeAudio = null;
         if (entry.acoustic) playAcousticSignature(entry.acoustic);
-        speakAfter();
+        finishClip(entry.acoustic ? 950 : 250);
       });
     });
     return;
@@ -666,6 +689,11 @@ export function playAudioManifestKey(
 
   if (entry.acoustic) {
     playAcousticSignature(entry.acoustic);
+    activeClipTimer = setTimeout(() => {
+      activeClipTimer = null;
+      speakAfter();
+    }, 950);
+    return;
   }
   speakAfter();
 }
@@ -693,9 +721,17 @@ export function playAnimalThenPrompt(
       if (isAudioMuted() || paused) return;
       const audio = new Audio(resolvedSrc);
       activeAudio = audio;
-      audio.volume = Math.min(0.65, Math.max(0.28, voiceSettings.volume));
+      audio.volume = Math.min(0.85, Math.max(0.45, voiceSettings.volume * 1.35));
+      try {
+        audio.playbackRate = 0.92;
+        if ("preservesPitch" in audio) {
+          (audio as HTMLAudioElement & { preservesPitch: boolean }).preservesPitch = true;
+        }
+      } catch {
+        // Ignore if browser disallows setting playbackRate before load.
+      }
       let done = false;
-      const next = () => {
+      const next = (delayMs = 450) => {
         if (done) return;
         done = true;
         if (activeClipTimer !== null) {
@@ -711,24 +747,35 @@ export function playAnimalThenPrompt(
           }
           activeAudio = null;
         }
-        if (!paused) speakPrompt(promptText, language);
+        if (paused || isAudioMuted()) return;
+        activeClipTimer = setTimeout(() => {
+          activeClipTimer = null;
+          if (!paused) speakPrompt(promptText, language);
+        }, delayMs);
       };
-      audio.onended = next;
+      audio.onended = () => next(450);
       audio.onerror = () => {
         if (entry.acoustic) playAcousticSignature(entry.acoustic);
-        next();
+        next(entry.acoustic ? 950 : 250);
       };
-      activeClipTimer = setTimeout(next, 2600);
+      activeClipTimer = setTimeout(() => next(400), 5500);
       void audio.play().catch(() => {
         if (entry.acoustic) playAcousticSignature(entry.acoustic);
-        next();
+        next(entry.acoustic ? 950 : 250);
       });
     });
     return;
   }
 
   if (entry.acoustic) {
+    cancelSpeechOnly();
+    notifySpeechState({ speaking: true, caption: promptText, language });
     playAcousticSignature(entry.acoustic);
+    activeClipTimer = setTimeout(() => {
+      activeClipTimer = null;
+      if (!paused) speakPrompt(promptText, language);
+    }, 950);
+    return;
   }
   speakPrompt(promptText, language);
 }
@@ -743,6 +790,10 @@ export function speakDualLanguageName(en: string, hi: string, primary: Language)
   const second = primary === "hi" ? en : hi;
   const secondLang: Language = primary === "hi" ? "en" : "hi";
   speakPrompt(first, primary, undefined, () => {
-    speakPrompt(second, secondLang);
+    if (activeClipTimer !== null) clearTimeout(activeClipTimer);
+    activeClipTimer = setTimeout(() => {
+      activeClipTimer = null;
+      if (!paused && !isAudioMuted()) speakPrompt(second, secondLang);
+    }, 450);
   });
 }

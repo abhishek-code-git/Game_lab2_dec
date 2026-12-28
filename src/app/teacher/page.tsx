@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import { PortalPage } from "@/components/wonder/portal-page";
 
 export const metadata: Metadata = {
-  title: "Teacher panel | The Centennial Game Lab",
+  title: "Teacher Panel | The Centennial School",
   description:
-    "Choose a class, prepare an activity, and review learning notes at Wonder World Preschool.",
+    "Choose a class, prepare an activity, and review learning notes at The Centennial School.",
   openGraph: {
-    title: "Teacher panel | The Centennial Game Lab",
-    description: "Teacher-led learning activities for Wonder World Preschool.",
+    title: "Teacher Panel | The Centennial School",
+    description: "Teacher-led learning activities for The Centennial School.",
     type: "website",
   },
 };

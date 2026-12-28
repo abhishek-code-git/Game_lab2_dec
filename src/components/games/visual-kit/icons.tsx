@@ -21,6 +21,7 @@ const KEY_ALIASES: Record<string, string> = {
   "🍅": "tomato",
   "🐮": "cow",
   "🐄": "cow",
+  "🦁": "lion",
   "🐈": "cat",
   "🐱": "cat",
   "🐕": "dog",
@@ -198,8 +199,21 @@ function resolveKey(id = "", picture = ""): string {
   return lowerId || pic;
 }
 
+const ANIMAL_STICKER_IMAGES: Record<string, string> = {
+  cat: "/images/animals/cat.jpg",
+  cow: "/images/animals/cow.jpg",
+  dog: "/images/animals/dog.jpg",
+  duck: "/images/animals/duck.jpg",
+  elephant: "/images/animals/elephant.jpg",
+  frog: "/images/animals/frog.jpg",
+  lion: "/images/animals/lion.jpg",
+  owl: "/images/animals/owl.jpg",
+  peacock: "/images/animals/peacock.jpg",
+  sheep: "/images/animals/sheep.jpg",
+};
+
 /**
- * Consistent flat-vector SVG art library (A5).
+ * Consistent flat-vector SVG art library (A5) enhanced with 3D glossy animal stickers.
  * Every object has rounded shapes, top-left lighting highlight, soft ground shadow,
  * and 3-4 harmonious tones. Supports `silhouette` mode for Shadow matching.
  */
@@ -228,6 +242,21 @@ export function GameObjectArt({
   }
 
   const key = resolveKey(id, pic);
+  const stickerSrc = !silhouette ? ANIMAL_STICKER_IMAGES[key] : undefined;
+  if (stickerSrc) {
+    return (
+      <img
+        src={stickerSrc}
+        alt={label ?? key}
+        width={size}
+        height={size}
+        className={`pointer-events-none object-contain mix-blend-multiply select-none ${className}`}
+        style={{ width: size, height: size }}
+        draggable={false}
+      />
+    );
+  }
+
   const swatchHex = COLOR_MAP[key] ?? (key.endsWith("-dot") ? COLOR_MAP[key] : undefined);
 
   // Single character / number / short Devanagari or Latin glyph badge
@@ -370,40 +399,123 @@ function renderObjectVector(
     case "cow":
       return (
         <g>
-          <ellipse cx="50" cy="54" rx="28" ry="26" fill={S("#FFFDF9")} stroke={S("#334155")} strokeWidth="3" />
-          <circle cx="38" cy="44" r="9" fill={S("#334155")} />
-          <ellipse cx="50" cy="64" rx="18" ry="12" fill={S("#F9A8B8")} />
-          <circle cx="43" cy="64" r="3" fill={S("#BE185D")} />
-          <circle cx="57" cy="64" r="3" fill={S("#BE185D")} />
-          <circle cx="40" cy="48" r="3.5" fill={S("#1E293B")} />
-          <circle cx="60" cy="48" r="3.5" fill={S("#1E293B")} />
-          <ellipse cx="22" cy="40" rx="8" ry="5" fill={S("#F9A8B8")} />
-          <ellipse cx="78" cy="40" rx="8" ry="5" fill={S("#F9A8B8")} />
-          <path d="M28 28 Q26 18 34 24 M72 28 Q74 18 66 24" stroke={S("#FDE68A")} strokeWidth="5" strokeLinecap="round" fill="none" />
+          {/* Ears & horns */}
+          <ellipse cx="18" cy="40" rx="11" ry="6" transform="rotate(-18 18 40)" fill={S("#FCA5A5")} />
+          <ellipse cx="82" cy="40" rx="11" ry="6" transform="rotate(18 82 40)" fill={S("#FCA5A5")} />
+          <path d="M29 28 Q25 13 38 23" stroke={S("#FDE68A")} strokeWidth="6" strokeLinecap="round" fill="none" />
+          <path d="M71 28 Q75 13 62 23" stroke={S("#FDE68A")} strokeWidth="6" strokeLinecap="round" fill="none" />
+          {/* Head */}
+          <ellipse cx="50" cy="52" rx="31" ry="29" fill={S("#FFFDF9")} stroke={S("#334155")} strokeWidth="3.5" />
+          {/* Soft patches */}
+          <ellipse cx="33" cy="36" rx="11" ry="8" transform="rotate(-18 33 36)" fill={S("#334155")} />
+          <ellipse cx="70" cy="39" rx="9" ry="7" transform="rotate(20 70 39)" fill={S("#475569")} />
+          {/* Hair tuft */}
+          <path d="M44 24 Q50 14 56 24" fill={S("#334155")} />
+          {/* Big sparkly eyes */}
+          <circle cx="38" cy="48" r="5.5" fill={S("#1E293B")} />
+          <circle cx="36.2" cy="46.2" r="2" fill="#FFFFFF" />
+          <circle cx="62" cy="48" r="5.5" fill={S("#1E293B")} />
+          <circle cx="60.2" cy="46.2" r="2" fill="#FFFFFF" />
+          {/* Rosy cheeks */}
+          <ellipse cx="27" cy="56" rx="5.5" ry="3.5" fill={S("#FDA4AF")} opacity="0.65" />
+          <ellipse cx="73" cy="56" rx="5.5" ry="3.5" fill={S("#FDA4AF")} opacity="0.65" />
+          {/* Warm pink snout */}
+          <ellipse cx="50" cy="67" rx="22" ry="13.5" fill={S("#FBCFE8")} stroke={S("#F472B6")} strokeWidth="2.5" />
+          <ellipse cx="42" cy="65" rx="3.4" ry="4.2" fill={S("#9D174D")} />
+          <ellipse cx="58" cy="65" rx="3.4" ry="4.2" fill={S("#9D174D")} />
+          <path d="M42 74 Q50 79 58 74" fill="none" stroke={S("#9D174D")} strokeWidth="2.6" strokeLinecap="round" />
+        </g>
+      );
+    case "lion":
+      return (
+        <g>
+          {/* Fluffy scalloped golden-orange mane */}
+          <circle cx="50" cy="48" r="36" fill={S("#EA580C")} />
+          <circle cx="24" cy="36" r="12" fill={S("#F97316")} />
+          <circle cx="76" cy="36" r="12" fill={S("#F97316")} />
+          <circle cx="34" cy="20" r="12" fill={S("#FB923C")} />
+          <circle cx="66" cy="20" r="12" fill={S("#FB923C")} />
+          <circle cx="50" cy="17" r="12" fill={S("#F97316")} />
+          <circle cx="22" cy="56" r="12" fill={S("#EA580C")} />
+          <circle cx="78" cy="56" r="12" fill={S("#EA580C")} />
+          <circle cx="35" cy="74" r="12" fill={S("#C2410C")} />
+          <circle cx="65" cy="74" r="12" fill={S("#C2410C")} />
+          <circle cx="50" cy="76" r="12" fill={S("#EA580C")} />
+          {/* Round ears */}
+          <circle cx="30" cy="30" r="8" fill={S("#FBBF24")} />
+          <circle cx="30" cy="30" r="4.5" fill={S("#FEF3C7")} />
+          <circle cx="70" cy="30" r="8" fill={S("#FBBF24")} />
+          <circle cx="70" cy="30" r="4.5" fill={S("#FEF3C7")} />
+          {/* Warm face */}
+          <circle cx="50" cy="51" r="24" fill={S("#FCD34D")} />
+          <ellipse cx="42" cy="34" rx="8" ry="4" fill={L("#FEF3C7")} opacity="0.55" />
+          {/* Sparkly eyes */}
+          <circle cx="40" cy="47" r="5" fill={S("#1E293B")} />
+          <circle cx="38.4" cy="45.2" r="1.9" fill="#FFFFFF" />
+          <circle cx="60" cy="47" r="5" fill={S("#1E293B")} />
+          <circle cx="58.4" cy="45.2" r="1.9" fill="#FFFFFF" />
+          {/* Rosy cheeks */}
+          <ellipse cx="32" cy="55" rx="4.5" ry="3" fill={S("#FB7185")} opacity="0.55" />
+          <ellipse cx="68" cy="55" rx="4.5" ry="3" fill={S("#FB7185")} opacity="0.55" />
+          {/* Cream muzzle & smile */}
+          <ellipse cx="50" cy="60" rx="12" ry="9" fill={S("#FFFBEB")} />
+          <polygon points="44,54 56,54 50,60" fill={S("#7C2D12")} />
+          <path d="M50 60 L50 64 M43 63 Q46.5 67 50 64 Q53.5 67 57 63" fill="none" stroke={S("#7C2D12")} strokeWidth="2.4" strokeLinecap="round" />
         </g>
       );
     case "cat":
       return (
         <g>
-          <path d="M24 44 L26 18 L46 32 Z" fill={S("#FB923C")} />
-          <path d="M76 44 L74 18 L54 32 Z" fill={S("#FB923C")} />
-          <circle cx="50" cy="54" r="28" fill={S("#FDBA74")} />
-          <circle cx="40" cy="50" r="4" fill={S("#1E293B")} />
-          <circle cx="60" cy="50" r="4" fill={S("#1E293B")} />
-          <polygon points="46,58 54,58 50,63" fill={S("#F47292")} />
-          <path d="M22 56 L36 58 M22 64 L36 62 M78 56 L64 58 M78 64 L64 62" stroke={S("#7C2D12")} strokeWidth="3" strokeLinecap="round" />
+          {/* Pointy ears with pink inner ears */}
+          <path d="M21 44 L23 15 L45 31 Z" fill={S("#F97316")} stroke={S("#EA580C")} strokeWidth="2.5" strokeLinejoin="round" />
+          <path d="M27 38 L28 23 L40 32 Z" fill={S("#FBCFE8")} />
+          <path d="M79 44 L77 15 L55 31 Z" fill={S("#F97316")} stroke={S("#EA580C")} strokeWidth="2.5" strokeLinejoin="round" />
+          <path d="M73 38 L72 23 L60 32 Z" fill={S("#FBCFE8")} />
+          {/* Cute round head */}
+          <ellipse cx="50" cy="55" rx="31" ry="27" fill={S("#FDBA74")} stroke={S("#FB923C")} strokeWidth="2.5" />
+          {/* Tabby forehead stripes */}
+          <path d="M42 30 Q50 38 50 38 M50 28 V38 M58 30 Q50 38 50 38" stroke={S("#EA580C")} strokeWidth="3.2" strokeLinecap="round" fill="none" />
+          {/* Cheek stripes */}
+          <path d="M21 52 L28 53 M22 59 L29 58 M79 52 L72 53 M78 59 L71 58" stroke={S("#EA580C")} strokeWidth="2.8" strokeLinecap="round" />
+          {/* Glossy eyes */}
+          <circle cx="38" cy="51" r="6" fill={S("#1E293B")} />
+          <circle cx="36" cy="49" r="2.3" fill="#FFFFFF" />
+          <circle cx="40" cy="53" r="1" fill="#FFFFFF" />
+          <circle cx="62" cy="51" r="6" fill={S("#1E293B")} />
+          <circle cx="60" cy="49" r="2.3" fill="#FFFFFF" />
+          <circle cx="64" cy="53" r="1" fill="#FFFFFF" />
+          {/* Rosy cheeks */}
+          <ellipse cx="29" cy="60" rx="5.5" ry="3.5" fill={S("#FB7185")} opacity="0.55" />
+          <ellipse cx="71" cy="60" rx="5.5" ry="3.5" fill={S("#FB7185")} opacity="0.55" />
+          {/* Cream muzzle & pink nose */}
+          <ellipse cx="50" cy="65" rx="13" ry="9" fill={S("#FFF7ED")} />
+          <polygon points="45,59 55,59 50,64" fill={S("#F472B6")} />
+          <path d="M50 64 V66 M44 66 Q47 70 50 66 Q53 70 56 66" fill="none" stroke={S("#9A3412")} strokeWidth="2.3" strokeLinecap="round" />
+          {/* Soft whiskers */}
+          <path d="M12 58 L30 61 M13 66 L30 64 M88 58 L70 61 M87 66 L70 64" stroke={S("#7C2D12")} strokeWidth="2.5" strokeLinecap="round" />
         </g>
       );
     case "dog":
       return (
         <g>
-          <ellipse cx="24" cy="50" rx="10" ry="20" transform="rotate(14 24 50)" fill={S("#92400E")} />
-          <ellipse cx="76" cy="50" rx="10" ry="20" transform="rotate(-14 76 50)" fill={S("#92400E")} />
-          <circle cx="50" cy="52" r="26" fill={S("#D97706")} />
-          <ellipse cx="50" cy="60" rx="14" ry="11" fill={S("#FDE68A")} />
-          <circle cx="40" cy="46" r="4" fill={S("#1E293B")} />
-          <circle cx="60" cy="46" r="4" fill={S("#1E293B")} />
-          <ellipse cx="50" cy="56" rx="6" ry="4" fill={S("#1E293B")} />
+          <ellipse cx="21" cy="54" rx="12" ry="24" transform="rotate(16 21 54)" fill={S("#92400E")} />
+          <ellipse cx="79" cy="54" rx="12" ry="24" transform="rotate(-16 79 54)" fill={S("#92400E")} />
+          <ellipse cx="50" cy="51" rx="28" ry="26" fill={S("#F59E0B")} stroke={S("#D97706")} strokeWidth="2.5" />
+          <ellipse cx="38" cy="34" rx="9" ry="5" fill={L("#FDE68A")} opacity="0.5" />
+          <ellipse cx="50" cy="62" rx="16" ry="12.5" fill={S("#FEF3C7")} />
+          {/* Sparkly eyes */}
+          <circle cx="38" cy="46" r="5.5" fill={S("#1E293B")} />
+          <circle cx="36.2" cy="44.2" r="2.1" fill="#FFFFFF" />
+          <circle cx="62" cy="46" r="5.5" fill={S("#1E293B")} />
+          <circle cx="60.2" cy="44.2" r="2.1" fill="#FFFFFF" />
+          {/* Rosy cheeks */}
+          <ellipse cx="29" cy="55" rx="4.5" ry="3" fill={S("#FB7185")} opacity="0.5" />
+          <ellipse cx="71" cy="55" rx="4.5" ry="3" fill={S("#FB7185")} opacity="0.5" />
+          {/* Happy tongue & nose */}
+          <ellipse cx="50" cy="57" rx="7" ry="5" fill={S("#1E293B")} />
+          <ellipse cx="48" cy="55.5" rx="2.2" ry="1.2" fill="#FFFFFF" opacity="0.5" />
+          <path d="M50 62 V66 M42 66 Q46 70 50 66 Q54 70 58 66" fill="none" stroke={S("#78350F")} strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M46 69 Q50 78 54 69 Z" fill={S("#FB7185")} />
         </g>
       );
     case "bird":
@@ -420,12 +532,29 @@ function renderObjectVector(
     case "elephant":
       return (
         <g>
-          <ellipse cx="26" cy="48" rx="15" ry="20" fill={S("#64748B")} />
-          <ellipse cx="74" cy="48" rx="15" ry="20" fill={S("#64748B")} />
-          <circle cx="50" cy="50" r="26" fill={S("#94A3B8")} />
-          <path d="M50 52 Q50 76 66 74" fill="none" stroke={S("#94A3B8")} strokeWidth="10" strokeLinecap="round" />
-          <circle cx="40" cy="44" r="3.5" fill={S("#1E293B")} />
-          <circle cx="60" cy="44" r="3.5" fill={S("#1E293B")} />
+          {/* Big playful ears with soft pink inner lining */}
+          <ellipse cx="22" cy="48" rx="17" ry="22" transform="rotate(-10 22 48)" fill={S("#64748B")} />
+          <ellipse cx="23" cy="49" rx="10" ry="14" transform="rotate(-10 23 49)" fill={S("#FDA4AF")} opacity="0.65" />
+          <ellipse cx="78" cy="48" rx="17" ry="22" transform="rotate(10 78 48)" fill={S("#64748B")} />
+          <ellipse cx="77" cy="49" rx="10" ry="14" transform="rotate(10 77 49)" fill={S("#FDA4AF")} opacity="0.65" />
+          {/* Head */}
+          <ellipse cx="50" cy="48" rx="28" ry="25" fill={S("#94A3B8")} stroke={S("#64748B")} strokeWidth="2.5" />
+          <ellipse cx="40" cy="31" rx="9" ry="5" fill={L("#E2E8F0")} opacity="0.6" />
+          {/* Little ivory tusks */}
+          <path d="M36 59 Q31 66 39 68" fill={S("#FFFBEB")} stroke={S("#E2E8F0")} strokeWidth="1.5" />
+          <path d="M64 59 Q69 66 61 68" fill={S("#FFFBEB")} stroke={S("#E2E8F0")} strokeWidth="1.5" />
+          {/* Smiling trunk */}
+          <path d="M44 54 C42 74 52 84 68 78" fill="none" stroke={S("#64748B")} strokeWidth="13" strokeLinecap="round" />
+          <path d="M44 54 C42 74 52 84 68 78" fill="none" stroke={S("#94A3B8")} strokeWidth="10" strokeLinecap="round" />
+          <path d="M44 62 Q49 62 50 61 M45 68 Q50 68 51 67" stroke={S("#64748B")} strokeWidth="2" strokeLinecap="round" fill="none" />
+          {/* Sparkly eyes */}
+          <circle cx="38" cy="43" r="5" fill={S("#1E293B")} />
+          <circle cx="36.4" cy="41.4" r="1.9" fill="#FFFFFF" />
+          <circle cx="62" cy="43" r="5" fill={S("#1E293B")} />
+          <circle cx="60.4" cy="41.4" r="1.9" fill="#FFFFFF" />
+          {/* Rosy cheeks */}
+          <ellipse cx="29" cy="52" rx="4.5" ry="3" fill={S("#FDA4AF")} opacity="0.55" />
+          <ellipse cx="71" cy="52" rx="4.5" ry="3" fill={S("#FDA4AF")} opacity="0.55" />
         </g>
       );
     case "mouse":
@@ -506,22 +635,104 @@ function renderObjectVector(
     case "chick":
       return (
         <g>
-          <ellipse cx="48" cy="62" rx="24" ry="18" fill={S("#FDE047")} />
-          <circle cx="62" cy="38" r="16" fill={S("#FEF08A")} />
-          <polygon points="75,36 89,40 75,44" fill={S("#F97316")} />
-          <circle cx="66" cy="34" r="3.5" fill={S("#1E293B")} />
+          {/* Gentle water ripple under duck */}
+          <ellipse cx="50" cy="80" rx="34" ry="8" fill={S("#7DD3FC")} opacity="0.55" />
+          {/* Cute body & wing */}
+          <ellipse cx="46" cy="60" rx="28" ry="19" fill={S("#FACC15")} stroke={S("#EAB308")} strokeWidth="2.5" />
+          <path d="M26 56 Q16 46 21 62 Z" fill={S("#F59E0B")} />
+          <ellipse cx="40" cy="60" rx="15" ry="10" transform="rotate(-10 40 60)" fill={S("#FEF08A")} stroke={S("#EAB308")} strokeWidth="2" />
+          {/* Round head */}
+          <circle cx="63" cy="36" r="18" fill={S("#FDE047")} stroke={S("#EAB308")} strokeWidth="2.5" />
+          <path d="M56 19 Q60 12 65 18" stroke={S("#EAB308")} strokeWidth="3.5" strokeLinecap="round" fill="none" />
+          {/* Bright orange bill */}
+          <ellipse cx="80" cy="39" rx="11" ry="6" fill={S("#F97316")} stroke={S("#EA580C")} strokeWidth="2" />
+          <path d="M72 40 Q80 43 87 39" fill="none" stroke={S("#C2410C")} strokeWidth="2" strokeLinecap="round" />
+          {/* Sparkly eye & blush */}
+          <circle cx="67" cy="32" r="4.6" fill={S("#1E293B")} />
+          <circle cx="65.6" cy="30.6" r="1.7" fill="#FFFFFF" />
+          <ellipse cx="62" cy="40" rx="4.5" ry="2.8" fill={S("#FB7185")} opacity="0.55" />
+        </g>
+      );
+    case "frog":
+      return (
+        <g>
+          {/* Lily pad base */}
+          <ellipse cx="50" cy="78" rx="34" ry="9" fill={S("#22C55E")} opacity="0.45" />
+          {/* Big raised eye bumps */}
+          <circle cx="32" cy="31" r="14" fill={S("#4ADE80")} stroke={S("#16A34A")} strokeWidth="2.5" />
+          <circle cx="68" cy="31" r="14" fill={S("#4ADE80")} stroke={S("#16A34A")} strokeWidth="2.5" />
+          <circle cx="32" cy="31" r="8.5" fill="#FFFFFF" />
+          <circle cx="68" cy="31" r="8.5" fill="#FFFFFF" />
+          <circle cx="32" cy="31" r="5" fill={S("#1E293B")} />
+          <circle cx="30.5" cy="29.4" r="2" fill="#FFFFFF" />
+          <circle cx="68" cy="31" r="5" fill={S("#1E293B")} />
+          <circle cx="66.5" cy="29.4" r="2" fill="#FFFFFF" />
+          {/* Plump happy head & belly */}
+          <ellipse cx="50" cy="56" rx="34" ry="24" fill={S("#4ADE80")} stroke={S("#16A34A")} strokeWidth="2.5" />
+          <ellipse cx="50" cy="65" rx="22" ry="12" fill={S("#DCFCE7")} />
+          {/* Cute rosy cheeks */}
+          <ellipse cx="26" cy="55" rx="6" ry="3.8" fill={S("#FB7185")} opacity="0.6" />
+          <ellipse cx="74" cy="55" rx="6" ry="3.8" fill={S("#FB7185")} opacity="0.6" />
+          {/* Big friendly smile */}
+          <circle cx="44" cy="48" r="2" fill={S("#15803D")} />
+          <circle cx="56" cy="48" r="2" fill={S("#15803D")} />
+          <path d="M30 58 Q50 72 70 58" fill="none" stroke={S("#14532D")} strokeWidth="3.2" strokeLinecap="round" />
+        </g>
+      );
+    case "owl":
+      return (
+        <g>
+          {/* Ear tufts */}
+          <path d="M26 30 L22 14 L38 24 Z" fill={S("#7C2D12")} />
+          <path d="M74 30 L78 14 L62 24 Z" fill={S("#7C2D12")} />
+          {/* Plump body */}
+          <ellipse cx="50" cy="56" rx="30" ry="31" fill={S("#B45309")} />
+          {/* Wings */}
+          <ellipse cx="22" cy="58" rx="9" ry="18" transform="rotate(12 22 58)" fill={S("#7C2D12")} />
+          <ellipse cx="78" cy="58" rx="9" ry="18" transform="rotate(-12 78 58)" fill={S("#7C2D12")} />
+          {/* Cream speckled belly */}
+          <ellipse cx="50" cy="64" rx="20" ry="18" fill={S("#FEF3C7")} />
+          <path d="M40 60 Q43 64 46 60 M54 60 Q57 64 60 60 M47 69 Q50 73 53 69" stroke={S("#D97706")} strokeWidth="2.4" strokeLinecap="round" fill="none" />
+          {/* Huge wise eyes */}
+          <circle cx="38" cy="41" r="12" fill={S("#FFFBEB")} stroke={S("#7C2D12")} strokeWidth="2.5" />
+          <circle cx="62" cy="41" r="12" fill={S("#FFFBEB")} stroke={S("#7C2D12")} strokeWidth="2.5" />
+          <circle cx="38" cy="41" r="6" fill={S("#1E293B")} />
+          <circle cx="36" cy="39" r="2.2" fill="#FFFFFF" />
+          <circle cx="62" cy="41" r="6" fill={S("#1E293B")} />
+          <circle cx="60" cy="39" r="2.2" fill="#FFFFFF" />
+          {/* Golden beak & feet */}
+          <polygon points="45,48 55,48 50,57" fill={S("#F59E0B")} />
+          <path d="M38 85 L34 90 M38 85 L38 90 M38 85 L42 90 M62 85 L58 90 M62 85 L62 90 M62 85 L66 90" stroke={S("#F59E0B")} strokeWidth="3.2" strokeLinecap="round" />
         </g>
       );
     case "sheep":
       return (
         <g>
-          <circle cx="36" cy="46" r="16" fill={S("#F8FAFC")} />
-          <circle cx="64" cy="46" r="16" fill={S("#F8FAFC")} />
-          <circle cx="50" cy="36" r="18" fill={S("#FFFFFF")} />
-          <circle cx="50" cy="60" r="18" fill={S("#F1F5F9")} />
-          <ellipse cx="50" cy="52" rx="13" ry="15" fill={S("#334155")} />
-          <circle cx="45" cy="49" r="2.5" fill="#FFFFFF" />
-          <circle cx="55" cy="49" r="2.5" fill="#FFFFFF" />
+          {/* Little dark legs */}
+          <rect x="34" y="68" width="7" height="16" rx="3.5" fill={S("#475569")} />
+          <rect x="59" y="68" width="7" height="16" rx="3.5" fill={S("#475569")} />
+          {/* Fluffy cloud wool */}
+          <circle cx="31" cy="46" r="16" fill={S("#F1F5F9")} stroke={S("#CBD5E1")} strokeWidth="2" />
+          <circle cx="69" cy="46" r="16" fill={S("#F1F5F9")} stroke={S("#CBD5E1")} strokeWidth="2" />
+          <circle cx="38" cy="31" r="15" fill={S("#FFFFFF")} stroke={S("#CBD5E1")} strokeWidth="2" />
+          <circle cx="62" cy="31" r="15" fill={S("#FFFFFF")} stroke={S("#CBD5E1")} strokeWidth="2" />
+          <circle cx="50" cy="27" r="16" fill={S("#FFFFFF")} />
+          <circle cx="50" cy="58" r="22" fill={S("#F8FAFC")} stroke={S("#CBD5E1")} strokeWidth="2" />
+          {/* Droopy ears */}
+          <ellipse cx="29" cy="49" rx="9" ry="5" transform="rotate(-15 29 49)" fill={S("#475569")} />
+          <ellipse cx="71" cy="49" rx="9" ry="5" transform="rotate(15 71 49)" fill={S("#475569")} />
+          {/* Cute dark face */}
+          <ellipse cx="50" cy="53" rx="15.5" ry="17.5" fill={S("#334155")} />
+          <ellipse cx="50" cy="41" rx="11" ry="6" fill={S("#FFFFFF")} />
+          {/* Big friendly eyes */}
+          <circle cx="44" cy="50" r="4" fill="#FFFFFF" />
+          <circle cx="44" cy="50" r="2.2" fill={S("#0F172A")} />
+          <circle cx="56" cy="50" r="4" fill="#FFFFFF" />
+          <circle cx="56" cy="50" r="2.2" fill={S("#0F172A")} />
+          {/* Rosy cheeks & gentle smile */}
+          <ellipse cx="39" cy="57" rx="3.5" ry="2.2" fill={S("#FB7185")} opacity="0.65" />
+          <ellipse cx="61" cy="57" rx="3.5" ry="2.2" fill={S("#FB7185")} opacity="0.65" />
+          <path d="M46 60 Q50 64 54 60" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
         </g>
       );
     case "camel":

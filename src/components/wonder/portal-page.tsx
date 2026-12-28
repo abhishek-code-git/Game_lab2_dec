@@ -5,10 +5,10 @@ import type { ReactElement, SyntheticEvent } from "react";
 import { useNavigate } from "@/hooks/use-navigate";
 import {
   LogOut,
+  MonitorPlay,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
-  Play,
   Search,
   Sun,
   Wifi,
@@ -16,7 +16,9 @@ import {
   Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { getAppOrigin } from "@/lib/app-url";
+import { getActiveBranchConfig, supabase } from "@/integrations/supabase/client";
+import { getMasterDb, hasDedicatedMasterDb } from "@/lib/dual-db";
 import { resolveExpandedConfig } from "@/lib/expanded-games";
 import { mergeCatalogGames } from "@/lib/game-library";
 import { setVoiceSettings } from "@/lib/sound";
@@ -31,7 +33,7 @@ import {
   syncPendingPlayWrites,
 } from "@/lib/play-session";
 import type { PlayMode } from "@/lib/play-session";
-import { inviteTeacher, toggleTeacherActive } from "@/lib/teachers.functions";
+import { inviteTeacher, resetTeacherAccess, toggleTeacherActive } from "@/lib/teachers.functions";
 import { OwnerViews } from "@/components/wonder/owner-views";
 import { TeacherViews } from "@/components/wonder/teacher-views";
 import {
@@ -76,10 +78,12 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
   const [searchOpen, setSearchOpen] = useState(false);
   const [quickIssueOpen, setQuickIssueOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [accessDenied, setAccessDenied] = useState(false);
+  const [isAdminPreview, setIsAdminPreview] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [userId, setUserId] = useState("");
   const [userName, setUserName] = useState("");
-  const [school, setSchool] = useState("Wonder World Preschool");
+  const [school, setSchool] = useState("The Centennial School");
   const [schoolId, setSchoolId] = useState("");
   const [academicYear, setAcademicYear] = useState("2026–2027");
   const [retention, setRetention] = useState(24);
@@ -114,8 +118,32 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
 
   const refresh = useCallback(async () => {
     setError("");
+    const params =
+      typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const requestedSchool = params?.get("school")?.trim() || "";
+    const adminPreviewRequested = params?.get("adminPreview") === "1";
+
     let user = navigator.onLine ? (await supabase.auth.getUser()).data.user : null;
     user ??= (await supabase.auth.getSession()).data.session?.user ?? null;
+
+    if (user === null && adminPreviewRequested) {
+      // Safe read-only Central Admin dashboard view (never bypasses RLS or private branch data)
+      setIsAdminPreview(true);
+      setAccessDenied(false);
+      setUserName("Central Admin Preview");
+      if (requestedSchool) setSchool(requestedSchool);
+      try {
+        const gameRes = hasDedicatedMasterDb()
+          ? await getMasterDb().from("master_games").select("*").eq("status", "published").order("age_min")
+          : await supabase.from("games").select("*").order("age_min");
+        setGames((gameRes.data ?? []) as Array<GameRow>);
+      } catch {
+        setGames([]);
+      }
+      setLoading(false);
+      return;
+    }
+
     if (user === null) {
       await navigate({ to: "/" });
       return;
@@ -125,11 +153,35 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
         .from("user_roles")
         .select("role")
         .eq("user_id", user.id);
-      const hasAccess = roleRows?.some((row) => row.role === mode) === true;
+      const hasAccess =
+        roleRows?.some((row) => {
+          const r = String(row.role).trim().toLowerCase();
+          if (mode === "owner") return r === "owner" || r === "principal";
+          return r === mode;
+        }) === true;
       if (!hasAccess) {
-        await navigate({ to: "/" });
+        if (adminPreviewRequested) {
+          setIsAdminPreview(true);
+          setAccessDenied(false);
+          setUserName("Central Admin Preview");
+          if (requestedSchool) setSchool(requestedSchool);
+          try {
+            const gameRes = hasDedicatedMasterDb()
+              ? await getMasterDb().from("master_games").select("*").eq("status", "published").order("age_min")
+              : await supabase.from("games").select("*").order("age_min");
+            setGames((gameRes.data ?? []) as Array<GameRow>);
+          } catch {
+            setGames([]);
+          }
+          setLoading(false);
+          return;
+        }
+        setAccessDenied(true);
+        setLoading(false);
         return;
       }
+      setIsAdminPreview(false);
+      setAccessDenied(false);
     }
     setUserId(user.id);
     const { data: myProfile } = await supabase
@@ -137,7 +189,7 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
       .select("display_name")
       .eq("id", user.id)
       .maybeSingle();
-    setUserName(myProfile?.display_name ?? (mode === "owner" ? "School Owner" : "Teacher"));
+    setUserName(myProfile?.display_name ?? (mode === "owner" ? "Principal" : "Teacher"));
 
     const [
       classRes,
@@ -159,7 +211,9 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
     ] = await Promise.all([
       supabase.from("classes").select("*").order("name"),
       supabase.from("students").select("*").order("code"),
-      supabase.from("games").select("*").order("age_min"),
+      hasDedicatedMasterDb()
+        ? getMasterDb().from("master_games").select("*").eq("status", "published").order("age_min")
+        : supabase.from("games").select("*").order("age_min"),
       supabase.from("devices").select("*").order("label"),
       supabase.from("school_settings").select("*").limit(1).maybeSingle(),
       supabase.from("sessions").select("*").order("started_at", { ascending: false }).limit(200),
@@ -185,7 +239,7 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
 
     setClasses(classRes.data ?? []);
     setStudents(studentRes.data ?? []);
-    setGames(gameRes.data ?? []);
+    setGames((gameRes.data ?? []) as Array<GameRow>);
     setDevices(deviceRes.data ?? []);
     setSessions(sessionRes.data ?? []);
     setDeviceIssues(issueRes.data ?? []);
@@ -207,7 +261,16 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
     }
 
     if (schoolRes.data) {
-      setSchool(schoolRes.data.school_name);
+      const requestedSchool =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("school")?.trim()
+          : "";
+      const normalizedSchool = requestedSchool
+        ? requestedSchool
+        : /wonder\s*world/i.test(schoolRes.data.school_name)
+          ? "The Centennial School"
+          : schoolRes.data.school_name || "The Centennial School";
+      setSchool(normalizedSchool);
       setSchoolId(schoolRes.data.id);
       setAcademicYear(schoolRes.data.academic_year);
       setRetention(schoolRes.data.data_retention_months);
@@ -216,7 +279,11 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
     }
 
     if (navigator.onLine && classRes.error === null && gameRes.error === null) {
-      saveOfflinePlayCatalog(user.id, classRes.data ?? [], gameRes.data ?? []);
+      saveOfflinePlayCatalog(
+        user.id,
+        classRes.data ?? [],
+        (gameRes.data ?? []) as Array<GameRow>,
+      );
       void syncPendingPlayWrites();
     } else {
       const cached = readOfflinePlayCatalog(user.id);
@@ -309,8 +376,12 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
   }
 
   async function signOut() {
+    const activeBranch = getActiveBranchConfig();
     await supabase.auth.signOut();
-    await navigate({ to: "/", replace: true });
+    await navigate({
+      to: activeBranch?.slug ? `/?branch=${encodeURIComponent(activeBranch.slug)}` : "/",
+      replace: true,
+    });
   }
 
   function nextStudentCode(offset = 0): string {
@@ -396,13 +467,31 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
     else await refresh();
   }
 
-  async function handleCreateTeacher(name: string, email: string, password: string) {
+  async function handleCreateTeacher(
+    name: string,
+    email: string,
+    password: string,
+  ): Promise<{ ok: boolean; message: string; actionLink?: string }> {
     try {
-      await createTeacherFn({ data: { displayName: name, email, password } });
-      setNotice(`Teacher account created for ${name} (${email}).`);
+      const redirectOrigin = getAppOrigin();
+      const res = await createTeacherFn({
+        data: {
+          displayName: name,
+          email,
+          ...(password.trim().length > 0 ? { password } : {}),
+          ...(redirectOrigin ? { redirectOrigin } : {}),
+        },
+      });
+      const msg = res.message || `Teacher invitation created for ${name} (${email}).`;
+      setNotice(msg);
       await refresh();
+      return res.actionLink
+        ? { ok: true, message: msg, actionLink: res.actionLink }
+        : { ok: true, message: msg };
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create teacher.");
+      const msg = e instanceof Error ? e.message : "Could not create teacher.";
+      setError(msg);
+      return { ok: false, message: msg };
     }
   }
 
@@ -419,7 +508,7 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
   async function handleAssignTeacher(teacherId: string, cid: string) {
     const { error: err } = await supabase
       .from("class_teachers")
-      .upsert({ class_id: cid, user_id: teacherId, assigned_by: userId }, { onConflict: "class_id,user_id" });
+      .upsert({ class_id: cid, user_id: teacherId }, { onConflict: "class_id,user_id" });
     if (err) setError(err.message);
     else {
       setNotice("Class assigned.");
@@ -435,6 +524,30 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
       .eq("user_id", teacherId);
     if (err) setError(err.message);
     else await refresh();
+  }
+
+  async function handleResetTeacherAccess(
+    teacher: ProfileRow,
+    password?: string,
+  ): Promise<{ ok: boolean; message: string; actionLink?: string }> {
+    try {
+      const redirectOrigin = getAppOrigin();
+      const res = await resetTeacherAccess({
+        data: {
+          teacherId: teacher.id,
+          ...(password && password.length > 0 ? { password } : {}),
+          ...(redirectOrigin ? { redirectOrigin } : {}),
+        },
+      });
+      setNotice(res.message);
+      return res.actionLink
+        ? { ok: true, message: res.message, actionLink: res.actionLink }
+        : { ok: true, message: res.message };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Could not reset teacher access.";
+      setError(msg);
+      return { ok: false, message: msg };
+    }
   }
 
   async function handleTogglePublish(game: GameRow) {
@@ -475,10 +588,17 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
   }
 
   async function handleAddAssignment(gameId: string, cid: string, weekStart: string) {
-    const { error: err } = await supabase.from("assignments").upsert(
+    let { error: err } = await supabase.from("assignments").upsert(
       { game_id: gameId, class_id: cid, week_start: weekStart, assigned_by: userId },
       { onConflict: "game_id,class_id,week_start" },
     );
+    if (err && /assigned_by/i.test(err.message)) {
+      const retry = await supabase.from("assignments").upsert(
+        { game_id: gameId, class_id: cid, week_start: weekStart },
+        { onConflict: "game_id,class_id,week_start" },
+      );
+      err = retry.error;
+    }
     if (err) setError(err.message);
     else {
       setNotice("Weekly assignment saved.");
@@ -591,7 +711,7 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = "wonder-world-reports.csv";
+    a.download = "centennial-school-reports.csv";
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -614,7 +734,7 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = "wonder-world-backup.json";
+    a.download = "centennial-school-backup.json";
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -842,6 +962,82 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
     await navigate({ to: `/play${q}` });
   }
 
+  async function handleResumeSession(sessionRow: SessionRow) {
+    const cls = classes.find((c) => c.id === sessionRow.class_id) ?? classes[0];
+    const mergedList = mergeCatalogGames(games);
+    const game = mergedList.find((g) => g.id === sessionRow.game_id) ?? mergedList[0];
+    if (!cls || !game) return;
+    const isCatalogVirtual = game.id.startsWith("catalog-");
+    const ageGroup = cls.age_group === "2-3" ? "2-3" : cls.age_group === "3-4" ? "3-4" : "4-6";
+    const sIds = sessionStudents
+      .filter((ss) => ss.session_id === sessionRow.id)
+      .map((ss) => ss.student_id);
+    const snapshot = createPlaySessionSnapshot({
+      id: sessionRow.id,
+      classId: cls.id,
+      gameId: isCatalogVirtual ? (games[0]?.id ?? game.id) : game.id,
+      gameSlug: game.slug,
+      gameConfig: JSON.parse(
+        JSON.stringify(resolveExpandedConfig(game.config) ?? { catalogKey: game.slug }),
+      ),
+      ageGroup,
+      language: sessionRow.language === "hi" ? "hi" : "en",
+      mode:
+        sessionRow.mode === "pairs" || sessionRow.mode === "solo"
+          ? sessionRow.mode
+          : "teacher_led",
+      focusStudentId: sIds[0] ?? null,
+      studentIds: sIds,
+      teacherId: userId,
+      startedAt: sessionRow.started_at,
+    });
+    saveActivePlaySession(snapshot);
+    sessionStorage.removeItem("wonder-world-preview");
+    sessionStorage.setItem("wonder-world-offline-capable", game.offline_capable ? "1" : "0");
+    sessionStorage.setItem("wonder-world-break-min", String(breakReminderMin));
+    await navigate({ to: "/play?classroom=1" });
+  }
+
+  async function handleSaveTeacherObservation(input: {
+    classId: string;
+    sessionId?: string | undefined;
+    studentId: string | null;
+    outcome: "needs_opportunities" | "practising" | "demonstrated";
+    lessonTitle: string;
+    note: string;
+  }) {
+    if (!userId) return;
+    const cleanNote = input.note.trim() || `${input.lessonTitle} — ${input.outcome.replace("_", " ")}`;
+    const insertPayload = {
+      session_id: input.sessionId ?? null,
+      class_id: input.classId || null,
+      student_id: input.studentId,
+      teacher_id: userId,
+      note: cleanNote,
+      status: input.outcome,
+      observation_scope: input.studentId ? ("child" as const) : ("class" as const),
+      outcome_code: input.lessonTitle.slice(0, 48),
+    };
+    const { error: err } = await supabase.from("observations").insert(insertPayload);
+    if (err && input.sessionId) {
+      const legacy = await supabase.from("observations").insert({
+        session_id: input.sessionId,
+        student_id: input.studentId,
+        teacher_id: userId,
+        note: `[${input.outcome}] ${cleanNote}`,
+      });
+      if (legacy.error) {
+        setError(legacy.error.message);
+        return;
+      }
+    } else if (err) {
+      setError(err.message);
+      return;
+    }
+    setNotice("Classroom observation saved.");
+    await refresh();
+  }
+
   async function handleReportDeviceIssue(deviceId: string, description: string) {
     const { error: err } = await supabase.from("device_issues").insert({
       device_id: deviceId,
@@ -863,6 +1059,39 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
     );
   }
 
+  if (accessDenied) {
+    return (
+      <main className="ww-page flex min-h-screen items-center justify-center px-5 py-10">
+        <section className="ww-panel max-w-lg overflow-hidden bg-white shadow-xl">
+          <div className="ww-ribbon-bar h-2 w-full" />
+          <div className="space-y-4 p-7 text-center">
+            <OwlMark className="mx-auto h-14 w-14" />
+            <h1 className="ww-display text-2xl font-bold text-[#1E325C]">
+              Branch {mode === "owner" ? "Owner" : "Teacher"} Access Required
+            </h1>
+            <p className="text-sm text-slate-600">
+              Each branch keeps its own isolated database and user logins. Your current session does
+              not have the <strong>{mode}</strong> role inside this branch&apos;s Supabase project.
+            </p>
+            <p className="rounded-lg bg-sky-50 p-3 text-xs text-[#1E325C]">
+              To open this branch from Central Admin, invite or add your email with the{" "}
+              <strong>{mode}</strong> role inside this branch&apos;s Supabase DB (or sign in with
+              that branch&apos;s {mode} login).
+            </p>
+            <div className="flex flex-wrap justify-center gap-2 pt-2">
+              <Button asChild variant="default">
+                <a href="/admin">Back to Central Admin</a>
+              </Button>
+              <Button asChild variant="outline">
+                <a href="/">Sign In with Branch Account</a>
+              </Button>
+            </div>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="ww-page min-h-screen pb-20 text-foreground sm:pb-0">
       <header className="ww-no-print sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur-xs">
@@ -872,13 +1101,26 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
               <OwlMark className="h-10 w-10" />
             </span>
             <div className="hidden min-w-0 sm:block">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">
-                The Centennial Game Lab
+              <h1 className="ww-display truncate text-lg font-bold leading-tight text-primary sm:text-xl">
+                {school}
+              </h1>
+              <p className="truncate text-[10px] font-semibold tracking-wide text-muted-foreground">
+                Shriram Centennial Education Foundation
               </p>
-              <h1 className="ww-display truncate text-lg sm:text-xl">{school}</h1>
+              <p className="truncate text-[11px] font-bold text-secondary-foreground">
+                Centennial Discovery and Play Hub
+              </p>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              {mode === "owner" && (
+                <a
+                  href="/admin"
+                  className="hidden items-center gap-1.5 rounded-md border border-[#1E325C]/25 bg-[#1E325C]/5 px-2.5 py-1.5 text-xs font-bold text-[#1E325C] hover:bg-[#1E325C]/10 sm:inline-flex"
+                >
+                  All Schools
+                </a>
+              )}
             <Button
               variant="outline"
               size="sm"
@@ -965,7 +1207,7 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
           {navItems.map((item) => (
             <Button
               key={item}
-              variant={section === item ? "secondary" : "ghost"}
+              variant={section === item ? "default" : "ghost"}
               title={navLabel(item, language)}
               className={`min-h-11 w-full gap-2.5 ${
                 sidebarCollapsed ? "justify-center px-2" : "justify-center px-2 lg:justify-start lg:px-3"
@@ -992,9 +1234,18 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
               </p>
               <h2 className="ww-display mt-1 text-3xl sm:text-4xl">{navLabel(section, language)}</h2>
             </div>
-            {mode === "teacher" && section !== "Start Session" && (
-              <Button onClick={() => setSection("Start Session")}>
-                <Play /> {t.startSession}
+            {mode === "teacher" && section !== "Lessons & Games" && (
+              <Button
+                onClick={() => {
+                  if (classes[0]) {
+                    void handleLaunchClassroomMode({ classId: classes[0].id, lang: language });
+                  } else {
+                    setSection("Lessons & Games");
+                  }
+                }}
+              >
+                <MonitorPlay className="h-4 w-4" />{" "}
+                {language === "hi" ? "क्लासरूम मोड शुरू करें" : "Start Classroom Mode"}
               </Button>
             )}
           </div>
@@ -1003,6 +1254,23 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
             <p role="alert" className="mb-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
               {error}
             </p>
+          )}
+          {isAdminPreview && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1E325C]/20 bg-sky-50 px-4 py-2.5 text-xs text-[#1E325C]">
+              <span>
+                <strong>Central Admin Preview Mode:</strong> Viewing{" "}
+                <strong>{school}</strong> layout &amp; master games. Private student records remain
+                isolated inside this branch&apos;s own Supabase database.
+              </span>
+              <div className="flex items-center gap-2">
+                <a href="/admin" className="font-bold underline hover:text-[#9B1C26]">
+                  ← Central Admin
+                </a>
+                <a href="/" className="font-semibold underline hover:text-[#9B1C26]">
+                  Branch Sign In
+                </a>
+              </div>
+            </div>
           )}
           {notice !== "" && (
             <p role="status" className="mb-4 rounded-md bg-accent p-3 text-sm text-accent-foreground">
@@ -1016,6 +1284,7 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
               setSection={setSection}
               language={language}
               userName={userName}
+              ownerScopeKey={schoolId || userId}
               school={school}
               setSchool={setSchool}
               academicYear={academicYear}
@@ -1048,6 +1317,7 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
               onToggleStudentActive={handleToggleStudentActive}
               onPromoteClass={handlePromoteClass}
               onCreateTeacher={handleCreateTeacher}
+              onResetTeacherAccess={handleResetTeacherAccess}
               onToggleTeacherActive={handleToggleTeacherActive}
               onAssignTeacher={handleAssignTeacher}
               onUnassignTeacher={handleUnassignTeacher}
@@ -1094,6 +1364,9 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
               studentGroups={studentGroups}
               onPreviewGame={handlePreviewGame}
               onStartSession={handleStartSession}
+              onResumeSession={handleResumeSession}
+              onSaveObservation={handleSaveTeacherObservation}
+              onSignOut={signOut}
               onLaunchClassroomMode={handleLaunchClassroomMode}
               onReportDeviceIssue={handleReportDeviceIssue}
               onMarkAnnouncementRead={handleMarkAnnouncementRead}

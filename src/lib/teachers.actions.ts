@@ -1,6 +1,6 @@
 "use server";
 
-import { getSupabaseAdmin, requireSupabaseUser } from "@/integrations/supabase/server";
+import { getSupabaseAdmin, requireBranchAdmin, requireSupabaseUser } from "@/integrations/supabase/server";
 import { verifyAdultPin } from "@/lib/pin";
 
 // Server Actions (replace the old TanStack Start `createServerFn` functions).
@@ -11,22 +11,46 @@ import { verifyAdultPin } from "@/lib/pin";
 type Ctx = Awaited<ReturnType<typeof requireSupabaseUser>>;
 
 async function requireOwner(ctx: Ctx, message: string): Promise<void> {
-  const { data: isOwner, error: roleError } = await ctx.supabase.rpc("has_role", {
-    u: ctx.userId,
-    r: "owner",
+  // Check user_roles directly so both 'owner' and 'principal' work identically
+  // regardless of has_role() SQL parameter names (_user_id/_role vs u/r).
+  const { data: roleRows, error: roleError } = await ctx.supabase
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", ctx.userId);
+  if (roleError !== null) {
+    throw new Error(`${message} (${roleError.message})`);
+  }
+  const allowed = (roleRows ?? []).some((row) => {
+    const r = String(row.role).trim().toLowerCase();
+    return r === "owner" || r === "principal";
   });
-  if (roleError !== null || !isOwner) {
+  if (!allowed) {
     throw new Error(message);
   }
 }
 
 export async function inviteTeacherAction(
   accessToken: string | null,
-  input: { email: string; displayName: string; password?: string },
+  input: {
+    email: string;
+    displayName: string;
+    password?: string;
+    redirectOrigin?: string;
+    branchSlug?: string;
+  },
 ) {
   const email = input.email.trim().toLowerCase();
   const displayName = input.displayName.trim();
-  const password = (input.password ?? "").trim();
+  const password = input.password ?? "";
+  const redirectOrigin =
+    typeof input.redirectOrigin === "string" && /^https?:\/\//.test(input.redirectOrigin)
+      ? input.redirectOrigin.replace(/\/+$/, "")
+      : "";
+  const branchQuery =
+    input.branchSlug && input.branchSlug !== "default"
+      ? `?branch=${encodeURIComponent(input.branchSlug)}`
+      : "";
+  const redirectTo = redirectOrigin ? `${redirectOrigin}/auth/set-password${branchQuery}` : undefined;
   if (
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email) ||
     displayName.length === 0 ||
@@ -39,11 +63,13 @@ export async function inviteTeacherAction(
   }
   const data = { email, displayName, password };
 
-  const context = await requireSupabaseUser(accessToken);
-  await requireOwner(context, "Only the school owner can invite teachers.");
+  const context = await requireSupabaseUser(accessToken, input.branchSlug);
+  await requireOwner(context, "Only the school owner or principal can invite teachers.");
 
-  const supabaseAdmin = getSupabaseAdmin();
+  const supabaseAdmin = requireBranchAdmin(context.branch);
   let createdUserId: string | null = null;
+  let actionLink: string | undefined;
+  let message = "";
 
   if (data.password.length >= 8) {
     const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
@@ -56,53 +82,145 @@ export async function inviteTeacherAction(
       throw new Error(createError?.message ?? "Could not create the teacher login.");
     }
     createdUserId = created.user.id;
+    message = `Teacher account created for ${data.displayName} (${data.email}).`;
   } else {
+    const inviteOpts: { redirectTo?: string; data: { display_name: string } } = {
+      data: { display_name: data.displayName },
+    };
+    if (redirectTo) inviteOpts.redirectTo = redirectTo;
+
     const { data: invitation, error: inviteError } =
-      await supabaseAdmin.auth.admin.inviteUserByEmail(data.email, {
-        data: { display_name: data.displayName },
-      });
-    if (inviteError !== null || invitation.user === null) {
-      throw new Error("The invitation could not be sent. Check the email address and try again.");
+      await supabaseAdmin.auth.admin.inviteUserByEmail(data.email, inviteOpts);
+
+    if (inviteError === null && invitation.user !== null) {
+      createdUserId = invitation.user.id;
+      message = `Invitation sent to ${data.email}. You can also copy the one-time setup link below.`;
+      const gen = await supabaseAdmin.auth.admin.generateLink(
+        redirectTo
+          ? { type: "recovery", email: data.email, options: { redirectTo } }
+          : { type: "recovery", email: data.email },
+      );
+      if (!gen.error && gen.data?.properties?.action_link) {
+        actionLink = gen.data.properties.action_link;
+      }
+    } else if (/already|exists|registered/i.test(inviteError?.message ?? "")) {
+      const gen = await supabaseAdmin.auth.admin.generateLink(
+        redirectTo
+          ? { type: "recovery", email: data.email, options: { redirectTo } }
+          : { type: "recovery", email: data.email },
+      );
+      if (gen.error || !gen.data?.properties?.action_link) {
+        throw new Error(gen.error?.message ?? "Teacher already exists, but could not generate setup link.");
+      }
+      createdUserId = gen.data.user?.id ?? null;
+      actionLink = gen.data.properties.action_link;
+      message = `${data.email} already has an account — share this one-time password setup link:`;
+    } else {
+      throw new Error(
+        inviteError?.message ?? "The invitation could not be sent. Check the email address and try again.",
+      );
     }
-    createdUserId = invitation.user.id;
   }
 
-  const { error: profileError } = await supabaseAdmin
-    .from("profiles")
-    .upsert({ id: createdUserId, display_name: data.displayName, is_active: true });
-  if (profileError !== null) {
-    throw new Error("The teacher profile could not be prepared.");
+  if (createdUserId) {
+    const { error: profileError } = await supabaseAdmin
+      .from("profiles")
+      .upsert({ id: createdUserId, display_name: data.displayName, is_active: true });
+    if (profileError !== null) {
+      throw new Error(`The teacher profile could not be prepared (${profileError.message}).`);
+    }
+
+    const { error: assignmentError } = await supabaseAdmin
+      .from("user_roles")
+      .upsert({ user_id: createdUserId, role: "teacher" }, { onConflict: "user_id,role" });
+    if (assignmentError !== null) {
+      throw new Error(`The teacher role could not be assigned (${assignmentError.message}).`);
+    }
   }
 
-  const { error: assignmentError } = await supabaseAdmin
-    .from("user_roles")
-    .upsert({ user_id: createdUserId, role: "teacher" }, { onConflict: "user_id,role" });
-  if (assignmentError !== null) {
-    throw new Error("The teacher role could not be assigned.");
+  return { id: createdUserId, email: data.email, displayName: data.displayName, actionLink, message };
+}
+
+export async function resetTeacherAccessAction(
+  accessToken: string | null,
+  input: { teacherId: string; password?: string; redirectOrigin?: string; branchSlug?: string },
+) {
+  const teacherId = input.teacherId.trim();
+  const password = input.password ?? "";
+  const redirectOrigin =
+    typeof input.redirectOrigin === "string" && /^https?:\/\//.test(input.redirectOrigin)
+      ? input.redirectOrigin.replace(/\/+$/, "")
+      : "";
+  const branchQuery =
+    input.branchSlug && input.branchSlug !== "default"
+      ? `?branch=${encodeURIComponent(input.branchSlug)}`
+      : "";
+  const redirectTo = redirectOrigin ? `${redirectOrigin}/auth/set-password${branchQuery}` : undefined;
+  if (!teacherId) {
+    throw new Error("Teacher ID is required.");
+  }
+  if (password.length > 0 && password.length < 8) {
+    throw new Error("Password must be at least 8 characters.");
   }
 
-  return { id: createdUserId, email: data.email, displayName: data.displayName };
+  const context = await requireSupabaseUser(accessToken, input.branchSlug);
+  await requireOwner(context, "Only the school owner or principal can reset teacher passwords.");
+
+  const supabaseAdmin = requireBranchAdmin(context.branch);
+  const { data: userLookup, error: lookupError } = await supabaseAdmin.auth.admin.getUserById(teacherId);
+  if (lookupError || !userLookup.user?.email) {
+    throw new Error(lookupError?.message ?? "Could not find this teacher's email account.");
+  }
+  const email = userLookup.user.email;
+
+  if (password.length >= 8) {
+    const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(teacherId, {
+      password,
+      email_confirm: true,
+    });
+    if (updateError) {
+      throw new Error(`Could not update password (${updateError.message}).`);
+    }
+    return {
+      email,
+      message: `Password updated for ${email}. They can sign in right away.`,
+    };
+  }
+
+  const gen = await supabaseAdmin.auth.admin.generateLink(
+    redirectTo
+      ? { type: "recovery", email, options: { redirectTo } }
+      : { type: "recovery", email },
+  );
+  if (gen.error || !gen.data?.properties?.action_link) {
+    throw new Error(gen.error?.message ?? "Could not generate password setup link.");
+  }
+  return {
+    email,
+    actionLink: gen.data.properties.action_link,
+    message: `Share this one-time password setup link with ${email}:`,
+  };
 }
 
 export async function toggleTeacherActiveAction(
   accessToken: string | null,
-  input: { teacherId: string; isActive: boolean },
+  input: { teacherId: string; isActive: boolean; branchSlug?: string },
 ) {
   if (!input.teacherId.trim()) {
     throw new Error("Teacher ID is required.");
   }
   const data = { teacherId: input.teacherId.trim(), isActive: Boolean(input.isActive) };
 
-  const context = await requireSupabaseUser(accessToken);
+  const context = await requireSupabaseUser(accessToken, input.branchSlug);
   await requireOwner(context, "Only the school owner can update teacher accounts.");
 
-  const supabaseAdmin = getSupabaseAdmin();
+  const supabaseAdmin = requireBranchAdmin(context.branch);
   const { error } = await supabaseAdmin
     .from("profiles")
     .update({ is_active: data.isActive })
     .eq("id", data.teacherId);
   if (error !== null) {
-    throw new Error("Could not update teacher status.");
+    throw new Error(`Could not update teacher status (${error.message}).`);
   }
   await supabaseAdmin.from("activity_log").insert({
     actor: context.userId,
@@ -113,15 +231,18 @@ export async function toggleTeacherActiveAction(
   return { teacherId: data.teacherId, isActive: data.isActive };
 }
 
-export async function verifyExitPinAction(accessToken: string | null, input: { pin: string }) {
+export async function verifyExitPinAction(
+  accessToken: string | null,
+  input: { pin: string; branchSlug?: string },
+) {
   const data = { pin: input.pin.trim() };
-  const context = await requireSupabaseUser(accessToken);
+  const context = await requireSupabaseUser(accessToken, input.branchSlug);
 
-  const supabaseAdmin = getSupabaseAdmin();
+  const supabaseAdmin = requireBranchAdmin(context.branch);
   const { data: ownerRoles } = await supabaseAdmin
     .from("user_roles")
     .select("user_id")
-    .eq("role", "owner");
+    .in("role", ["owner", "principal"]);
   const allowedIds = Array.from(
     new Set([context.userId, ...(ownerRoles ?? []).map((row) => row.user_id)]),
   );

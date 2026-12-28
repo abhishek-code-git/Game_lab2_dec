@@ -518,6 +518,59 @@ export function VisualAidStage({
     );
   }
 
+  if (aid.kind === "colour-swatch") {
+    const bgHex = aid.hex ?? "#EF4444";
+    return (
+      <motion.div
+        initial={reduce ? false : { scale: 0.88, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={MOTION_TRANSITIONS.popIn}
+        className="flex items-center gap-5 rounded-[32px] border-4 border-white bg-white/95 px-7 py-3 shadow-md"
+      >
+        <div
+          className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-white text-[28px] font-black text-white shadow-md"
+          style={{ backgroundColor: bgHex }}
+        >
+          {aid.icon ?? "●"}
+        </div>
+        <div className="text-left">
+          <p className="text-[15px] font-bold uppercase tracking-wider text-slate-500">
+            {language === "hi" ? "रंग पहचानो" : "Colour Clue"}
+          </p>
+          <p className={`font-extrabold text-slate-900 ${language === "hi" ? "font-hindi text-[30px]" : "text-[30px]"}`}>
+            {language === "hi" ? aid.hiWord ?? aid.word : aid.word}
+          </p>
+        </div>
+      </motion.div>
+    );
+  }
+
+  if (aid.kind === "ten-frame") {
+    const count = Math.max(1, Math.min(10, aid.leftCount ?? 3));
+    const pic = aid.icon ?? "🌟";
+    return (
+      <div className="flex flex-col items-center gap-2 rounded-[28px] border-4 border-sky-200 bg-white/95 px-5 py-3 shadow-md">
+        <p className="text-[16px] font-bold text-sky-800">
+          {language === "hi" ? "गिनती खाँचा (1–10)" : "Count the dots"}
+        </p>
+        <div className="grid grid-cols-5 gap-2">
+          {Array.from({ length: count <= 5 ? 5 : 10 }, (_, idx) => (
+            <div
+              key={idx}
+              className={`flex h-11 w-11 items-center justify-center rounded-xl border-2 text-[24px] ${
+                idx < count
+                  ? "border-sky-400 bg-sky-100 shadow-2xs"
+                  : "border-slate-200 bg-slate-50"
+              }`}
+            >
+              {idx < count ? pic : ""}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return null;
 }
 

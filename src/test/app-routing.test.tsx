@@ -8,6 +8,8 @@ describe("App routing", () => {
     ["/teacher", () => import("@/app/teacher/page")],
     ["/owner", () => import("@/app/owner/page")],
     ["/owner/qa", () => import("@/app/owner/qa/page")],
+    ["/admin", () => import("@/app/admin/page")],
+    ["/auth/set-password", () => import("@/app/auth/set-password/page")],
   ])("%s has a page with metadata", async (_route, load) => {
     const mod = await load();
     expect(typeof mod.default).toBe("function");

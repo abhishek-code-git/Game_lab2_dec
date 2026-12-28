@@ -1,4 +1,7 @@
 import { AUDIO_MANIFEST } from "@/lib/audio-manifest";
+import { uiCopy } from "@/lib/i18n";
+import { DEFAULT_CURRICULUM_LESSONS } from "@/lib/curriculum-data";
+import { getLessonTeachingStatus } from "@/components/wonder/teacher-views";
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -192,9 +195,78 @@ describe("games expansion catalog and rules", () => {
       expect(fs.existsSync(absPath)).toBe(true);
     }
 
+    // Verify simplified 5-tab teacher navigation and real lesson status derivation
+    expect(uiCopy.en.navTeacher).toHaveLength(5);
+    expect(uiCopy.hi.navTeacher).toHaveLength(5);
+    const sampleLesson = DEFAULT_CURRICULUM_LESSONS[0]!;
+    expect(
+      getLessonTeachingStatus({
+        lesson: sampleLesson,
+        classId: "cls-1",
+        sessions: [],
+        games: [],
+      }),
+    ).toBe("Not Started");
+    expect(
+      getLessonTeachingStatus({
+        lesson: sampleLesson,
+        classId: "cls-1",
+        sessions: [
+          {
+            id: "s-1",
+            class_id: "cls-1",
+            teacher_id: "t-1",
+            game_id: `catalog-${sampleLesson.gameSlug}`,
+            mode: "teacher_led",
+            language: "en",
+            completed: false,
+            status: "in_progress",
+            help_requests: 0,
+            paused_total_ms: 0,
+            started_at: new Date().toISOString(),
+            ended_at: null,
+          },
+        ],
+        games: [],
+      }),
+    ).toBe("In Progress");
+    expect(
+      getLessonTeachingStatus({
+        lesson: sampleLesson,
+        classId: "cls-1",
+        sessions: [
+          {
+            id: "s-2",
+            class_id: "cls-1",
+            teacher_id: "t-1",
+            game_id: `catalog-${sampleLesson.gameSlug}`,
+            mode: "teacher_led",
+            language: "en",
+            completed: true,
+            status: "completed",
+            help_requests: 0,
+            paused_total_ms: 0,
+            started_at: new Date().toISOString(),
+            ended_at: new Date().toISOString(),
+          },
+        ],
+        games: [],
+      }),
+    ).toBe("Completed");
+
     const allCatalog = mergeCatalogGames([]);
     expect(filterGames(allCatalog, { ...BASE_FILTERS, theme: "colours" }).length).toBeGreaterThan(0);
     expect(filterGames(allCatalog, { ...BASE_FILTERS, theme: "festivals" }).length).toBeGreaterThan(0);
     expect(filterGames(allCatalog, { ...BASE_FILTERS, theme: "pre-number-concepts" }).length).toBeGreaterThan(0);
+
+    // Verify syllabus concept visual aids on colour-hunt and ten-frame numbers
+    const bubbles = resolveExpandedConfig({ catalogKey: "number-bubbles" });
+    expect(bubbles?.tasks[0]?.visualAid?.kind).toBe("ten-frame");
+    const colourHunt = resolveExpandedConfig({ catalogKey: "find-all-colour" });
+    expect(colourHunt?.tasks[0]?.visualAid?.kind).toBe("colour-swatch");
+    // Ensure zero Wonder World strings remain in owl / audio voice lines
+    expect(AUDIO_MANIFEST["bird-owl"]?.spokenEn).not.toMatch(/wonder/i);
+    expect(AUDIO_MANIFEST["bird-owl"]?.spokenHi).not.toMatch(/वंडर/);
+    expect(AUDIO_MANIFEST["bird-owl"]?.spokenEn).toContain("The Centennial School");
   });
 });

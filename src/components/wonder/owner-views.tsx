@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { ReactElement, SyntheticEvent } from "react";
+import { motion } from "framer-motion";
 import {
   Bar,
   BarChart,
@@ -11,7 +12,20 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AlertTriangle, BookOpen, CheckCircle2, Download, Eye, Plus, Printer, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  Eye,
+  KeyRound,
+  Mail,
+  Plus,
+  Printer,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GameLibrary } from "@/components/games/game-library";
 import { DomainReports } from "@/components/games/domain-reports";
@@ -20,7 +34,7 @@ import {
   EvidencePipelinePanel,
 } from "@/components/games/child-portfolio";
 import { VoiceSettings } from "@/components/games/voice-settings";
-import { uiCopy } from "@/lib/i18n";
+import { getTimeGreeting, uiCopy } from "@/lib/i18n";
 import type { Language } from "@/lib/i18n";
 import {
   GAME_ICONS,
@@ -44,15 +58,21 @@ import {
 import {
   OwnerAnnouncementsSection,
   OwnerChartsPanel,
-  OwnerTrainingSection,
   YearRolloverCard,
 } from "@/components/wonder/owner-v2-extras";
+import {
+  OwnerFinancePanel,
+  OwnerIntroductionPanel,
+  OwnerSetupPlanPanel,
+  PRESCHOOL_STAGES,
+} from "@/components/wonder/owner-hub-panels";
 
 export type OwnerViewsProps = {
   section: string;
   setSection: (section: string) => void;
   language: Language;
   userName: string;
+  ownerScopeKey?: string | undefined;
   school: string;
   setSchool: (value: string) => void;
   academicYear: string;
@@ -89,7 +109,15 @@ export type OwnerViewsProps = {
   onBulkImportStudents: (lines: string, classId: string) => Promise<void>;
   onToggleStudentActive: (student: StudentRow) => Promise<void>;
   onPromoteClass: (fromClassId: string, toClassId: string) => Promise<void>;
-  onCreateTeacher: (name: string, email: string, password: string) => Promise<void>;
+  onCreateTeacher: (
+    name: string,
+    email: string,
+    password: string,
+  ) => Promise<{ ok?: boolean; message?: string; actionLink?: string } | void>;
+  onResetTeacherAccess?: (
+    teacher: ProfileRow,
+    password?: string,
+  ) => Promise<{ ok: boolean; message: string; actionLink?: string }>;
   onToggleTeacherActive: (teacher: ProfileRow) => Promise<void>;
   onAssignTeacher: (teacherId: string, classId: string) => Promise<void>;
   onUnassignTeacher: (teacherId: string, classId: string) => Promise<void>;
@@ -143,6 +171,24 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
   const [teacherName, setTeacherName] = useState("");
   const [teacherEmail, setTeacherEmail] = useState("");
   const [teacherPassword, setTeacherPassword] = useState("");
+  const [teacherInviteMode, setTeacherInviteMode] = useState<"email_invite" | "set_password">("email_invite");
+  const [teacherInviteBusy, setTeacherInviteBusy] = useState(false);
+  const [teacherInviteResult, setTeacherInviteResult] = useState<{
+    ok: boolean;
+    message: string;
+    actionLink?: string;
+  } | null>(null);
+  const [copiedTeacherLink, setCopiedTeacherLink] = useState(false);
+  const [resetTeacherId, setResetTeacherId] = useState<string | null>(null);
+  const [resetTeacherPassword, setResetTeacherPassword] = useState("");
+  const [resetTeacherBusy, setResetTeacherBusy] = useState(false);
+  const [resetTeacherResult, setResetTeacherResult] = useState<{
+    teacherId: string;
+    ok: boolean;
+    message: string;
+    actionLink?: string;
+  } | null>(null);
+  const [copiedResetLink, setCopiedResetLink] = useState(false);
   const [childName, setChildName] = useState("");
   const [childClassId, setChildClassId] = useState(classes[0]?.id ?? "");
   const [bulkLines, setBulkLines] = useState("");
@@ -150,7 +196,8 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
   const [newClassName, setNewClassName] = useState("");
   const [newClassAge, setNewClassAge] = useState<"2-3" | "3-4" | "4-6">("3-4");
   const [newClassLevel, setNewClassLevel] = useState<"Preschool-I" | "Preschool-II">("Preschool-I");
-  const [newClassSection, setNewClassSection] = useState("");
+  const [newClassSection, setNewClassSection] = useState("A");
+  const [selectedClassFilter, setSelectedClassFilter] = useState<string>("all");
   const [ownerGamesTab, setOwnerGamesTab] = useState<"library" | "curriculum">("library");
   const [assignGameId, setAssignGameId] = useState("");
   const [assignClassId, setAssignClassId] = useState(classes[0]?.id ?? "");
@@ -210,62 +257,84 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
     );
 
     return (
-      <div className="space-y-6">
-        <div className="ww-panel flex flex-wrap items-center justify-between gap-4 p-5">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-secondary-foreground">
-              {new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
-            </p>
-            <h3 className="ww-display mt-1 text-2xl">
-              {t.greeting}, {props.userName.split(" ")[0]}
-            </h3>
-          </div>
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            <Button size="sm" onClick={() => setSection("Teachers")}>
-              <Plus /> Add teacher
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => setSection("Students")}>
-              <Plus /> Add student
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setSection("Classes")}>
-              <Plus /> Create class
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setSection("Games")}>
-              Publish game
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setSection("Reports")}>
-              View report
-            </Button>
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="space-y-6"
+      >
+        <div className="ww-panel overflow-hidden">
+          <div className="ww-ribbon-bar h-2 w-full" />
+          <div className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-[#1E325C]/[0.04] via-amber-50/60 to-emerald-50/50 p-5">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-[#9B1C26]">
+                {new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+              </p>
+              <h3 className="ww-display mt-1 text-2xl text-[#1E325C]" suppressHydrationWarning>
+                {getTimeGreeting(language)}, {props.userName.split(" ")[0]}
+              </h3>
+            </div>
+            <div className="flex flex-wrap gap-2 pb-1">
+              <Button size="sm" variant="secondary" onClick={() => setSection("Introduction")}>
+                Introduction
+              </Button>
+              <Button size="sm" onClick={() => setSection("Classes & Students")}>
+                <Plus /> Classes &amp; Students
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setSection("Finance")} className="bg-white">
+                ₹ Finance
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setSection("Setup Plan")} className="bg-white">
+                Setup Plan
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setSection("Teachers")} className="bg-white">
+                <Plus /> Add teacher
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setSection("Games")} className="bg-white">
+                Syllabus &amp; Games
+              </Button>
+            </div>
           </div>
         </div>
 
         <div className="flex snap-x gap-3 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible lg:grid-cols-5">
           {[
-            ["Students", students.filter((s) => s.active).length, "🧒", "Active roster"],
-            ["Active teachers", activeTeachers, "👩‍🏫", `${teachers.length} total`],
-            ["Classes", classes.length, "🏫", props.academicYear],
-            ["Published games", games.filter((g) => g.status === "published").length, "🧩", `${pendingGames.length} in review`],
+            ["Students", students.filter((s) => s.active).length, "🧒", "Active roster", "border-t-4 border-t-[#1E325C] bg-sky-50/80"],
+            ["Active teachers", activeTeachers, "👩‍🏫", `${teachers.length} total`, "border-t-4 border-t-emerald-600 bg-emerald-50/80"],
+            ["Classes", classes.length, "🏫", props.academicYear, "border-t-4 border-t-amber-500 bg-amber-50/85"],
+            ["Syllabus activities", games.filter((g) => g.status === "published").length, "📚", "Preschool-I & II ready", "border-t-4 border-t-violet-600 bg-violet-50/80"],
             [
               "Sessions this week",
               sessionsThisWeek,
               "📅",
               `${sessionTrend >= 0 ? "+" : ""}${sessionTrend} vs last week`,
+              "border-t-4 border-t-[#9B1C26] bg-rose-50/80",
             ],
-          ].map(([label, value, icon, sub]) => (
-            <div key={String(label)} className="ww-panel min-w-[200px] snap-start p-5 sm:min-w-0">
+          ].map(([label, value, icon, sub, cls], idx) => (
+            <motion.div
+              key={String(label)}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: idx * 0.05, duration: 0.3 }}
+              whileHover={{ y: -4, scale: 1.015 }}
+              className={`ww-panel min-w-[200px] snap-start p-5 sm:min-w-0 ${String(cls)}`}
+            >
               <div className="flex items-center justify-between">
-                <span className="text-2xl">{icon}</span>
-                <span className="text-xs font-medium text-muted-foreground">{sub}</span>
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-2xl shadow-xs">
+                  {icon}
+                </span>
+                <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                  {sub}
+                </span>
               </div>
-              <p className="mt-3 text-sm text-muted-foreground">{label}</p>
-              <p className="mt-1 text-3xl font-bold">{value}</p>
-            </div>
+              <p className="mt-3 text-sm font-bold text-slate-700">{label}</p>
+              <p className="ww-display mt-1 text-3xl font-bold text-[#1E325C]">{value}</p>
+            </motion.div>
           ))}
         </div>
 
         {(pendingGames.length > 0 ||
           openFaults.length > 0 ||
-          overdueTraining.length > 0 ||
           quietClasses.length > 0 ||
           inactiveTeachers.length > 0) && (
           <section className="ww-panel border-secondary-foreground/20 p-5">
@@ -297,22 +366,10 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
                   <span className="text-xs font-semibold text-primary">Fix →</span>
                 </button>
               )}
-              {overdueTraining.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSection("Training")}
-                  className="flex items-center justify-between rounded-lg border border-border bg-secondary/40 p-3 text-left text-sm transition-colors hover:bg-secondary/70"
-                >
-                  <span>
-                    <strong>{overdueTraining.length}</strong> overdue training item(s)
-                  </span>
-                  <span className="text-xs font-semibold text-primary">Check →</span>
-                </button>
-              )}
               {quietClasses.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setSection("Classes")}
+                  onClick={() => setSection("Classes & Students")}
                   className="flex items-center justify-between rounded-lg border border-border bg-accent/60 p-3 text-left text-sm transition-colors hover:bg-accent"
                 >
                   <span>
@@ -469,8 +526,31 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
             </div>
           </section>
         </div>
-      </div>
+      </motion.div>
     );
+  }
+
+  if (section === "Introduction") {
+    return (
+      <OwnerIntroductionPanel
+        school={props.school}
+        language={language}
+        onNavigate={setSection}
+      />
+    );
+  }
+
+  if (section === "Finance") {
+    return (
+      <OwnerFinancePanel
+        activeStudentCount={students.filter((s) => s.active).length}
+        ownerScopeKey={props.ownerScopeKey}
+      />
+    );
+  }
+
+  if (section === "Setup Plan") {
+    return <OwnerSetupPlanPanel ownerScopeKey={props.ownerScopeKey} />;
   }
 
   if (section === "Teachers") {
@@ -480,14 +560,80 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
           className="ww-panel h-fit space-y-4 p-6"
           onSubmit={(e) => {
             e.preventDefault();
-            void props.onCreateTeacher(teacherName, teacherEmail, teacherPassword).then(() => {
-              setTeacherName("");
-              setTeacherEmail("");
-              setTeacherPassword("");
-            });
+            setTeacherInviteBusy(true);
+            setTeacherInviteResult(null);
+            setCopiedTeacherLink(false);
+            const pwd = teacherInviteMode === "set_password" ? teacherPassword : "";
+            void props
+              .onCreateTeacher(teacherName, teacherEmail, pwd)
+              .then((res) => {
+                if (res && typeof res === "object") {
+                  const ok = res.ok !== false;
+                  const message =
+                    res.message ||
+                    (ok
+                      ? `Teacher added for ${teacherName} (${teacherEmail}).`
+                      : "Could not invite teacher.");
+                  setTeacherInviteResult(
+                    res.actionLink ? { ok, message, actionLink: res.actionLink } : { ok, message },
+                  );
+                  if (ok) {
+                    setTeacherName("");
+                    setTeacherEmail("");
+                    setTeacherPassword("");
+                  }
+                } else {
+                  setTeacherName("");
+                  setTeacherEmail("");
+                  setTeacherPassword("");
+                }
+              })
+              .catch((err: unknown) => {
+                setTeacherInviteResult({
+                  ok: false,
+                  message: err instanceof Error ? err.message : "Could not invite teacher.",
+                });
+              })
+              .finally(() => {
+                setTeacherInviteBusy(false);
+              });
           }}
         >
-          <h3 className="font-semibold">Create teacher login</h3>
+          <div className="space-y-1">
+            <h3 className="font-semibold">Invite / Add Teacher</h3>
+            <p className="text-xs text-muted-foreground">
+              Send an email setup link (plus a one-time link to copy) or set an initial password right away.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setTeacherInviteMode("email_invite");
+                setTeacherPassword("");
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium transition ${
+                teacherInviteMode === "email_invite"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Mail className="h-3.5 w-3.5" />
+              Email Setup Link
+            </button>
+            <button
+              type="button"
+              onClick={() => setTeacherInviteMode("set_password")}
+              className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium transition ${
+                teacherInviteMode === "set_password"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              Set Password Now
+            </button>
+          </div>
           <input
             className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
             placeholder="Teacher's name"
@@ -503,18 +649,67 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
             onChange={(e) => setTeacherEmail(e.target.value)}
             required
           />
-          <input
-            className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
-            type="password"
-            minLength={8}
-            placeholder="Initial password (min 8 chars)"
-            value={teacherPassword}
-            onChange={(e) => setTeacherPassword(e.target.value)}
-            required
-          />
-          <Button className="w-full">
-            <Plus /> Create teacher account
+          {teacherInviteMode === "set_password" ? (
+            <input
+              className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
+              type="password"
+              minLength={8}
+              placeholder="Initial password (min 8 chars)"
+              value={teacherPassword}
+              onChange={(e) => setTeacherPassword(e.target.value)}
+              required
+            />
+          ) : null}
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            {teacherInviteMode === "email_invite"
+              ? "Teachers invited by link must open the setup link first to create a password before signing in."
+              : "Share the email and password you set — the teacher can sign in right away."}
+          </p>
+          <Button className="w-full" disabled={teacherInviteBusy}>
+            {teacherInviteMode === "email_invite" ? <Mail className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            {teacherInviteBusy
+              ? "Working..."
+              : teacherInviteMode === "email_invite"
+                ? "Send Invite & Get Setup Link"
+                : "Create Teacher Account"}
           </Button>
+          {teacherInviteResult ? (
+            <div
+              className={`space-y-2 rounded-lg border p-3 text-xs ${
+                teacherInviteResult.ok
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                  : "border-rose-200 bg-rose-50 text-rose-900"
+              }`}
+            >
+              <p className="leading-relaxed">{teacherInviteResult.message}</p>
+              {teacherInviteResult.actionLink ? (
+                <div className="flex items-center gap-2">
+                  <input
+                    readOnly
+                    value={teacherInviteResult.actionLink}
+                    className="h-8 min-w-0 flex-1 rounded border border-emerald-300 bg-white px-2 text-[11px] text-slate-700"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 shrink-0 gap-1 px-2.5 text-xs"
+                    onClick={() => {
+                      if (teacherInviteResult.actionLink) {
+                        void navigator.clipboard.writeText(teacherInviteResult.actionLink).then(() => {
+                          setCopiedTeacherLink(true);
+                          window.setTimeout(() => setCopiedTeacherLink(false), 2500);
+                        });
+                      }
+                    }}
+                  >
+                    {copiedTeacherLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedTeacherLink ? "Copied" : "Copy"}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </form>
 
         <div className="ww-panel divide-y divide-border">
@@ -531,14 +726,121 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
                       {teacher.is_active ? "Active account" : "Disabled — cannot sign in"}
                     </p>
                   </div>
-                  <Button
-                    variant={teacher.is_active ? "outline" : "secondary"}
-                    size="sm"
-                    onClick={() => void props.onToggleTeacherActive(teacher)}
-                  >
-                    {teacher.is_active ? "Disable" : "Reactivate"}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {props.onResetTeacherAccess ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setResetTeacherId(resetTeacherId === teacher.id ? null : teacher.id);
+                          setResetTeacherPassword("");
+                          setCopiedResetLink(false);
+                        }}
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                        Reset Access
+                      </Button>
+                    ) : null}
+                    <Button
+                      variant={teacher.is_active ? "outline" : "secondary"}
+                      size="sm"
+                      onClick={() => void props.onToggleTeacherActive(teacher)}
+                    >
+                      {teacher.is_active ? "Disable" : "Reactivate"}
+                    </Button>
+                  </div>
                 </div>
+                {resetTeacherId === teacher.id && props.onResetTeacherAccess ? (
+                  <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        className="h-8 min-w-[180px] flex-1 rounded border border-input bg-white px-2.5 text-xs"
+                        type="password"
+                        minLength={8}
+                        placeholder="New password (min 8 chars, optional)"
+                        value={resetTeacherPassword}
+                        onChange={(e) => setResetTeacherPassword(e.target.value)}
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={resetTeacherBusy || resetTeacherPassword.length < 8}
+                        onClick={() => {
+                          setResetTeacherBusy(true);
+                          setCopiedResetLink(false);
+                          void props
+                            .onResetTeacherAccess?.(teacher, resetTeacherPassword)
+                            .then((res) => {
+                              if (res) {
+                                setResetTeacherResult({ teacherId: teacher.id, ...res });
+                                if (res.ok) setResetTeacherPassword("");
+                              }
+                            })
+                            .finally(() => setResetTeacherBusy(false));
+                        }}
+                      >
+                        Set Password
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={resetTeacherBusy}
+                        onClick={() => {
+                          setResetTeacherBusy(true);
+                          setCopiedResetLink(false);
+                          void props
+                            .onResetTeacherAccess?.(teacher)
+                            .then((res) => {
+                              if (res) setResetTeacherResult({ teacherId: teacher.id, ...res });
+                            })
+                            .finally(() => setResetTeacherBusy(false));
+                        }}
+                      >
+                        Get Setup Link
+                      </Button>
+                    </div>
+                    {resetTeacherResult?.teacherId === teacher.id ? (
+                      <div
+                        className={`space-y-2 rounded border p-2 ${
+                          resetTeacherResult.ok
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                            : "border-rose-200 bg-rose-50 text-rose-900"
+                        }`}
+                      >
+                        <p>{resetTeacherResult.message}</p>
+                        {resetTeacherResult.actionLink ? (
+                          <div className="flex items-center gap-2">
+                            <input
+                              readOnly
+                              value={resetTeacherResult.actionLink}
+                              className="h-7 min-w-0 flex-1 rounded border border-emerald-300 bg-white px-2 text-[11px] text-slate-700"
+                            />
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 shrink-0 gap-1 px-2 text-[11px]"
+                              onClick={() => {
+                                if (resetTeacherResult.actionLink) {
+                                  void navigator.clipboard
+                                    .writeText(resetTeacherResult.actionLink)
+                                    .then(() => {
+                                      setCopiedResetLink(true);
+                                      window.setTimeout(() => setCopiedResetLink(false), 2500);
+                                    });
+                                }
+                              }}
+                            >
+                              {copiedResetLink ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                              {copiedResetLink ? "Copied" : "Copy"}
+                            </Button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
                 <div className="flex flex-wrap items-center gap-2">
                   {assignedIds.map((cid) => {
                     const cls = classes.find((c) => c.id === cid);
@@ -584,187 +886,339 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
     );
   }
 
-  if (section === "Students") {
+  if (section === "Classes & Students" || section === "Students" || section === "Classes") {
+    const visibleStudents =
+      selectedClassFilter === "all"
+        ? students
+        : students.filter((s) => s.class_id === selectedClassFilter);
+
     return (
-      <div className="space-y-6">
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="space-y-6"
+      >
+        {/* 5 Preschool Stage Presets */}
+        <section className="ww-panel border-2 border-white bg-gradient-to-r from-sky-50 via-amber-50 to-violet-50 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="ww-display text-xl text-slate-900">
+                Classes, Divisions &amp; Students
+              </h3>
+              <p className="text-xs text-slate-600">
+                Tap a stage preset to quickly prepare a new class with division (A, B, C, D).
+              </p>
+            </div>
+            <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-primary shadow-xs">
+              {classes.length} class(es) · {students.filter((s) => s.active).length} active child(ren)
+            </span>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {PRESCHOOL_STAGES.map((stage) => (
+              <motion.button
+                key={stage.id}
+                type="button"
+                whileHover={{ y: -3, scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => {
+                  const div = newClassSection.trim() || "A";
+                  setNewClassName(`${stage.label} ${div}`);
+                  setNewClassAge(stage.ageGroup);
+                  setNewClassLevel(stage.curriculumLevel);
+                  setNewClassSection(div);
+                }}
+                className={`rounded-2xl border-2 bg-gradient-to-br p-3 text-left shadow-xs ${stage.bg} ${stage.border}`}
+              >
+                <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${stage.badge}`}>
+                  {stage.ages}
+                </span>
+                <p className="ww-display mt-1.5 text-base font-bold text-slate-900">{stage.label}</p>
+                <p className="mt-0.5 text-[11px] text-slate-600">+ Use preset</p>
+              </motion.button>
+            ))}
+          </div>
+        </section>
+
+        {/* Class Creation + Active Classes & Divisions */}
+        <div className="grid gap-6 lg:grid-cols-[.8fr_1.2fr]">
+          <form
+            className="ww-panel h-fit space-y-3.5 p-6"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void props
+                .onAddClass(newClassName, newClassAge, newClassSection, newClassLevel)
+                .then(() => {
+                  setNewClassName("");
+                  setNewClassSection("A");
+                });
+            }}
+          >
+            <h3 className="ww-display text-lg text-slate-900">Create Class / Division</h3>
+            <input
+              className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
+              placeholder="Class name (e.g. Toddler A, Pre School 1 Rose)"
+              value={newClassName}
+              onChange={(e) => setNewClassName(e.target.value)}
+              required
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                value={newClassLevel}
+                onChange={(e) => {
+                  const lvl = e.target.value as "Preschool-I" | "Preschool-II";
+                  setNewClassLevel(lvl);
+                  setNewClassAge(lvl === "Preschool-II" ? "4-6" : "3-4");
+                }}
+              >
+                <option value="Preschool-I">Preschool-I</option>
+                <option value="Preschool-II">Preschool-II</option>
+              </select>
+              <select
+                className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                value={newClassAge}
+                onChange={(e) => setNewClassAge(e.target.value as "2-3" | "3-4" | "4-6")}
+              >
+                <option value="2-3">Age 1.5–3 (Toddler / Play Group)</option>
+                <option value="3-4">Age 3–4 (Pre School 1)</option>
+                <option value="4-6">Age 4–6 (Pre School 2 / Pre Primary)</option>
+              </select>
+            </div>
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-muted-foreground">Division / Section</p>
+              <div className="flex flex-wrap gap-1.5">
+                {["A", "B", "C", "D"].map((div) => (
+                  <button
+                    key={div}
+                    type="button"
+                    onClick={() => setNewClassSection(div)}
+                    className={`rounded-full border px-3.5 py-1 text-xs font-bold transition-colors ${
+                      newClassSection === div
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-foreground hover:bg-accent"
+                    }`}
+                  >
+                    Div {div}
+                  </button>
+                ))}
+                <input
+                  className="h-8 w-28 rounded-full border border-input bg-background px-3 text-xs"
+                  placeholder="Custom..."
+                  value={newClassSection}
+                  onChange={(e) => setNewClassSection(e.target.value)}
+                />
+              </div>
+            </div>
+            <Button className="w-full rounded-xl">
+              <Plus /> Create Class &amp; Division
+            </Button>
+          </form>
+
+          <div className="ww-panel divide-y divide-border overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/30 px-5 py-3">
+              <h3 className="ww-display text-base text-slate-900">All Classes &amp; Divisions</h3>
+              {selectedClassFilter !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedClassFilter("all")}
+                  className="text-xs font-bold text-primary hover:underline"
+                >
+                  Show all students
+                </button>
+              )}
+            </div>
+            {classes.length === 0 ? (
+              <p className="p-6 text-center text-sm text-muted-foreground">
+                No classes yet. Pick a preset above to create your first class!
+              </p>
+            ) : (
+              classes.map((cls) => {
+                const levelLabel =
+                  cls.curriculum_level ?? (cls.age_group === "4-6" ? "Preschool-II" : "Preschool-I");
+                const activeCount = students.filter((s) => s.class_id === cls.id && s.active).length;
+                const isSelected = selectedClassFilter === cls.id;
+                return (
+                  <button
+                    key={cls.id}
+                    type="button"
+                    onClick={() => setSelectedClassFilter(isSelected ? "all" : cls.id)}
+                    className={`flex w-full items-center justify-between px-5 py-4 text-left transition-colors ${
+                      isSelected ? "bg-sky-50" : "hover:bg-muted/30"
+                    }`}
+                  >
+                    <div>
+                      <p className="font-semibold text-slate-900">
+                        {cls.name}
+                        {cls.section ? (
+                          <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                            Div {cls.section}
+                          </span>
+                        ) : null}
+                        <span className="ml-1.5 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-800">
+                          {levelLabel}
+                        </span>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Age {cls.age_group} · {activeCount} active children · AY{" "}
+                        {cls.academic_year ?? props.academicYear}
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold text-primary">
+                      {classTeachers.filter((ct) => ct.class_id === cls.id).length} teacher(s)
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+
         <YearRolloverCard
           classes={classes}
           students={students}
           onPromoteClass={props.onPromoteClass}
         />
-      <div className="grid gap-6 lg:grid-cols-[.85fr_1.15fr]">
-        <div className="space-y-6">
-          <form
-            className="ww-panel space-y-4 p-6"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const targetClass = childClassId || classes[0]?.id || "";
-              if (!targetClass) return;
-              void props.onAddStudent(childName, targetClass).then(() => setChildName(""));
-            }}
-          >
-            <h3 className="font-semibold">Add child (minimal data only)</h3>
-            <input
-              className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
-              placeholder="Display name (e.g. Aarav)"
-              value={childName}
-              onChange={(e) => setChildName(e.target.value)}
-              required
-            />
-            <select
-              className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
-              value={childClassId || classes[0]?.id || ""}
-              onChange={(e) => setChildClassId(e.target.value)}
-              required
-            >
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.age_group})
-                </option>
-              ))}
-            </select>
-            <Button className="w-full">
-              <Plus /> {t.save}
-            </Button>
-          </form>
 
-          <form
-            className="ww-panel space-y-4 p-6"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const targetClass = bulkClassId || classes[0]?.id || "";
-              if (!targetClass || !bulkLines.trim()) return;
-              void props.onBulkImportStudents(bulkLines, targetClass).then(() => setBulkLines(""));
-            }}
-          >
-            <h3 className="font-semibold">Bulk import children</h3>
-            <p className="text-xs text-muted-foreground">
-              Paste one child display name per line or CSV column. Codes like W-121 are generated automatically.
-            </p>
-            <textarea
-              className="min-h-24 w-full rounded-md border border-input bg-background p-3 text-sm"
-              placeholder={"Ananya\nKabir\nDiya"}
-              value={bulkLines}
-              onChange={(e) => setBulkLines(e.target.value)}
-              required
-            />
-            <select
-              className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
-              value={bulkClassId || classes[0]?.id || ""}
-              onChange={(e) => setBulkClassId(e.target.value)}
-              required
+        {/* Students Roster & Add / Bulk Import */}
+        <div className="grid gap-6 lg:grid-cols-[.85fr_1.15fr]">
+          <div className="space-y-6">
+            <form
+              className="ww-panel space-y-4 p-6"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const targetClass = childClassId || classes[0]?.id || "";
+                if (!targetClass) return;
+                void props.onAddStudent(childName, targetClass).then(() => setChildName(""));
+              }}
             >
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <Button variant="secondary" className="w-full">
-              Import list
-            </Button>
-          </form>
-        </div>
-
-        <div className="ww-panel divide-y divide-border overflow-hidden">
-          {students.map((student) => (
-            <div key={student.id} className="flex items-center justify-between gap-3 px-5 py-3">
-              <div>
-                <p className="font-medium">{student.display_name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {student.code} · {classes.find((c) => c.id === student.class_id)?.name ?? "Class"}
-                </p>
-              </div>
-              <Button
-                size="sm"
-                variant={student.active ? "ghost" : "outline"}
-                onClick={() => void props.onToggleStudentActive(student)}
+              <h3 className="ww-display text-lg text-slate-900">Add Child (minimal data only)</h3>
+              <input
+                className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                placeholder="Display name (e.g. Aarav)"
+                value={childName}
+                onChange={(e) => setChildName(e.target.value)}
+                required
+              />
+              <select
+                className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                value={childClassId || classes[0]?.id || ""}
+                onChange={(e) => setChildClassId(e.target.value)}
+                required
               >
-                {student.active ? "Archive" : "Restore"}
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.section ? `(Div ${c.section})` : ""} ({c.age_group})
+                  </option>
+                ))}
+              </select>
+              <Button className="w-full rounded-xl">
+                <Plus /> {t.save}
               </Button>
-            </div>
-          ))}
-        </div>
-      </div>
-      </div>
-    );
-  }
+            </form>
 
-  if (section === "Classes") {
-    return (
-      <div className="grid gap-6 lg:grid-cols-[.8fr_1.2fr]">
-          <form
-          className="ww-panel h-fit space-y-4 p-6"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void props.onAddClass(newClassName, newClassAge, newClassSection, newClassLevel).then(() => {
-              setNewClassName("");
-              setNewClassSection("");
-            });
-          }}
-        >
-          <h3 className="font-semibold">Create class</h3>
-          <input
-            className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
-            placeholder="Class name (e.g. Preschool-I Rose)"
-            value={newClassName}
-            onChange={(e) => setNewClassName(e.target.value)}
-            required
-          />
-          <select
-            className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
-            value={newClassLevel}
-            onChange={(e) => {
-              const lvl = e.target.value as "Preschool-I" | "Preschool-II";
-              setNewClassLevel(lvl);
-              setNewClassAge(lvl === "Preschool-II" ? "4-6" : "3-4");
-            }}
-          >
-            <option value="Preschool-I">Preschool-I (SCERT 3–4 yrs)</option>
-            <option value="Preschool-II">Preschool-II (Proposed 4–6 yrs)</option>
-          </select>
-          <select
-            className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
-            value={newClassAge}
-            onChange={(e) => setNewClassAge(e.target.value as "2-3" | "3-4" | "4-6")}
-          >
-            <option value="2-3">Age 2–3</option>
-            <option value="3-4">Age 3–4</option>
-            <option value="4-6">Age 4–6</option>
-          </select>
-          <input
-            className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
-            placeholder="Section (optional)"
-            value={newClassSection}
-            onChange={(e) => setNewClassSection(e.target.value)}
-          />
-          <Button className="w-full">
-            <Plus /> Create class
-          </Button>
-        </form>
+            <form
+              className="ww-panel space-y-4 p-6"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const targetClass = bulkClassId || classes[0]?.id || "";
+                if (!targetClass || !bulkLines.trim()) return;
+                void props.onBulkImportStudents(bulkLines, targetClass).then(() => setBulkLines(""));
+              }}
+            >
+              <h3 className="ww-display text-lg text-slate-900">Bulk Import Children</h3>
+              <p className="text-xs text-muted-foreground">
+                Paste one child display name per line or CSV column. Codes like W-121 are generated
+                automatically.
+              </p>
+              <textarea
+                className="min-h-24 w-full rounded-xl border border-input bg-background p-3 text-sm"
+                placeholder={"Ananya\nKabir\nDiya"}
+                value={bulkLines}
+                onChange={(e) => setBulkLines(e.target.value)}
+                required
+              />
+              <select
+                className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                value={bulkClassId || classes[0]?.id || ""}
+                onChange={(e) => setBulkClassId(e.target.value)}
+                required
+              >
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.section ? `(Div ${c.section})` : ""}
+                  </option>
+                ))}
+              </select>
+              <Button variant="secondary" className="w-full rounded-xl">
+                Import list
+              </Button>
+            </form>
+          </div>
 
-        <div className="ww-panel divide-y divide-border">
-          {classes.map((cls) => {
-            const levelLabel = cls.curriculum_level ?? (cls.age_group === "4-6" ? "Preschool-II" : "Preschool-I");
-            return (
-              <div key={cls.id} className="flex items-center justify-between px-5 py-4">
-                <div>
-                  <p className="font-semibold">
-                    {cls.name} <span className="ml-1.5 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-800">{levelLabel}</span>
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Age {cls.age_group} {cls.section ? `· ${cls.section}` : ""} ·{" "}
-                    {students.filter((s) => s.class_id === cls.id && s.active).length} active children · AY {cls.academic_year ?? props.academicYear}
-                  </p>
-                </div>
-                <span className="text-xs text-primary">
-                  {classTeachers.filter((ct) => ct.class_id === cls.id).length} teacher(s)
-                </span>
+          <div className="ww-panel divide-y divide-border overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/30 px-5 py-3">
+              <h3 className="ww-display text-base text-slate-900">
+                Students ({visibleStudents.length})
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedClassFilter("all")}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                    selectedClassFilter === "all"
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-white text-slate-700"
+                  }`}
+                >
+                  All
+                </button>
+                {classes.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setSelectedClassFilter(c.id)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      selectedClassFilter === c.id
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-white text-slate-700"
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                ))}
               </div>
-            );
-          })}
+            </div>
+            {visibleStudents.length === 0 ? (
+              <p className="p-6 text-center text-sm text-muted-foreground">
+                No students in this selection yet.
+              </p>
+            ) : (
+              visibleStudents.map((student) => {
+                const cls = classes.find((c) => c.id === student.class_id);
+                return (
+                  <div key={student.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                    <div>
+                      <p className="font-medium text-slate-900">{student.display_name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {student.code} · {cls?.name ?? "Class"}
+                        {cls?.section ? ` (Div ${cls.section})` : ""}
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant={student.active ? "ghost" : "outline"}
+                      onClick={() => void props.onToggleStudentActive(student)}
+                    >
+                      {student.active ? "Archive" : "Restore"}
+                    </Button>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
-      </div>
+      </motion.div>
     );
   }
 
@@ -790,14 +1244,14 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
               SCERT Source Curriculum & Lesson Plans
             </Button>
           </div>
-          <span className="text-xs text-muted-foreground">
-            Source-prescribed PDF units remain clearly separated from digital Game Lab activities.
+          <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900">
+            Principal / Franchisee View (Read-Only): Review syllabus coverage &amp; preview activities.
           </span>
         </div>
         {ownerGamesTab === "library" ? (
-          <GameLibrary games={games} language={language} owner onPreview={props.onPreviewGame} onPublish={props.onTogglePublishGame} onChanged={props.onGamesChanged}/>
+          <GameLibrary games={games} language={language} readOnly onPreview={props.onPreviewGame}/>
         ) : (
-          <CurriculumPlannerPanel curriculumLevel="Preschool-I" teacherId="owner" language={language} allowCreateCustom />
+          <CurriculumPlannerPanel curriculumLevel="Preschool-I" teacherId="owner" language={language} />
         )}
       </div>
     );
@@ -1146,18 +1600,6 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
         onCreate={props.onCreateAnnouncement}
         onTogglePin={props.onToggleAnnouncementPin}
         onDelete={props.onDeleteAnnouncement}
-      />
-    );
-  }
-
-  if (section === "Training") {
-    return (
-      <OwnerTrainingSection
-        teachers={teachers}
-        items={props.trainingItems}
-        onAdd={props.onAddTrainingItem}
-        onToggle={props.onToggleTrainingItem}
-        onDelete={props.onDeleteTrainingItem}
       />
     );
   }

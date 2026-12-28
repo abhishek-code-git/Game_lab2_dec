@@ -7,8 +7,11 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
+  Eye,
+  EyeOff,
   Globe,
   Hand,
+  HelpCircle,
   Home,
   Lock,
   Maximize2,
@@ -17,9 +20,12 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Shuffle,
+  SkipForward,
   Sparkles,
   Users,
   Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -112,14 +118,20 @@ export function ClassroomHomeView({
             />
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="ww-display text-2xl font-bold text-slate-900 sm:text-3xl">
-                  The Centennial Game Lab
+                <h1 className="ww-display text-2xl font-bold leading-tight text-primary sm:text-3xl">
+                  The Centennial School
                 </h1>
                 <Badge className="rounded-full bg-indigo-100 text-indigo-900 hover:bg-indigo-100">
                   {curriculumLevel}
                 </Badge>
               </div>
-              <p className="text-sm font-medium text-slate-600">
+              <p className="text-[11px] font-semibold tracking-wide text-slate-500">
+                Shriram Centennial Education Foundation
+              </p>
+              <p className="text-xs font-bold text-rose-600">
+                Centennial Discovery and Play Hub
+              </p>
+              <p className="mt-0.5 text-sm font-medium text-slate-600">
                 {language === "hi"
                   ? `कक्षा: ${classNameLabel} · शिक्षक: ${teacherName} · स्मार्ट-बोर्ड मोड (${roster.length} बच्चे)`
                   : `Class: ${classNameLabel} · Teacher: ${teacherName} · Smart-Board Classroom (${roster.length} learners)`}
@@ -467,9 +479,16 @@ export function ClassroomPersistentBar({
   language,
   interactionMode,
   paused,
+  muted = false,
+  volume = 0.7,
   onToggleInteractionMode,
   onGoHome,
   onReplayAudio,
+  onHint,
+  onNextQuestion,
+  onRandomQuestion,
+  onToggleMute,
+  onChangeVolume,
   onToggleLanguage,
   onTogglePause,
   onRestart,
@@ -479,9 +498,16 @@ export function ClassroomPersistentBar({
   language: Language;
   interactionMode: InteractionMode;
   paused: boolean;
+  muted?: boolean | undefined;
+  volume?: number | undefined;
   onToggleInteractionMode: () => void;
   onGoHome: () => void;
   onReplayAudio: () => void;
+  onHint?: (() => void) | undefined;
+  onNextQuestion?: (() => void) | undefined;
+  onRandomQuestion?: (() => void) | undefined;
+  onToggleMute?: (() => void) | undefined;
+  onChangeVolume?: ((vol: number) => void) | undefined;
   onToggleLanguage: () => void;
   onTogglePause: () => void;
   onRestart: () => void;
@@ -489,9 +515,24 @@ export function ClassroomPersistentBar({
   onExit: () => void;
 }): ReactElement {
   const [expanded, setExpanded] = useState(false);
+  const [hidden, setHidden] = useState(false);
+
+  if (hidden) {
+    return (
+      <button
+        type="button"
+        onClick={() => setHidden(false)}
+        aria-label="Show teacher bar"
+        className="fixed bottom-3 right-4 z-40 flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/80 bg-slate-900/85 px-3.5 text-xs font-semibold text-white shadow-lg backdrop-blur-md hover:bg-slate-900"
+      >
+        <Eye className="h-3.5 w-3.5" />
+        <span>Teacher Bar</span>
+      </button>
+    );
+  }
 
   return (
-    <div className="fixed bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-full border-2 border-white/90 bg-slate-900/90 px-3 py-1.5 text-white shadow-xl backdrop-blur-md">
+    <div className="fixed bottom-3 left-1/2 z-40 flex max-w-[96vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-full border-2 border-white/90 bg-slate-900/90 px-3 py-1.5 text-white shadow-xl backdrop-blur-md">
       <button
         type="button"
         onClick={onGoHome}
@@ -512,6 +553,18 @@ export function ClassroomPersistentBar({
         <span>{interactionMode === "teacher-led" ? "Teacher-Led" : interactionMode === "touchscreen" ? "Touch" : "Both"}</span>
       </button>
 
+      {onNextQuestion && (
+        <button
+          type="button"
+          onClick={onNextQuestion}
+          className="flex min-h-[38px] items-center gap-1 rounded-full bg-sky-500/30 px-3 text-xs font-semibold text-sky-100 hover:bg-sky-500/45"
+          title="Advance to next question (Teacher control)"
+        >
+          <SkipForward className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Next</span>
+        </button>
+      )}
+
       <button
         type="button"
         onClick={onOpenQuickObservation}
@@ -529,6 +582,16 @@ export function ClassroomPersistentBar({
         {expanded ? "Less" : "Controls"}
       </button>
 
+      <button
+        type="button"
+        onClick={() => setHidden(true)}
+        aria-label="Hide teacher bar"
+        className="flex min-h-[38px] items-center gap-1 rounded-full px-2.5 text-xs text-slate-300 hover:bg-white/15"
+        title="Hide teacher toolbar during play"
+      >
+        <EyeOff className="h-3.5 w-3.5" />
+      </button>
+
       {expanded && (
         <>
           <button
@@ -539,6 +602,50 @@ export function ClassroomPersistentBar({
           >
             <Volume2 className="h-4 w-4" />
           </button>
+          {onToggleMute && (
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={muted ? "Unmute sound" : "Mute sound"}
+              className="flex min-h-[38px] items-center gap-1 rounded-full px-2.5 text-xs hover:bg-white/15"
+            >
+              {muted ? <VolumeX className="h-4 w-4 text-rose-300" /> : <Volume2 className="h-4 w-4 text-emerald-300" />}
+            </button>
+          )}
+          {onChangeVolume && (
+            <input
+              type="range"
+              aria-label="Classroom volume"
+              min={0.1}
+              max={1}
+              step={0.1}
+              value={volume}
+              onChange={(e) => onChangeVolume(Number(e.target.value))}
+              className="w-16 accent-emerald-400"
+            />
+          )}
+          {onHint && (
+            <button
+              type="button"
+              onClick={onHint}
+              className="flex min-h-[38px] items-center gap-1 rounded-full px-2.5 text-xs hover:bg-white/15"
+              title="Show hint"
+            >
+              <HelpCircle className="h-4 w-4" />
+              <span>Hint</span>
+            </button>
+          )}
+          {onRandomQuestion && (
+            <button
+              type="button"
+              onClick={onRandomQuestion}
+              className="flex min-h-[38px] items-center gap-1 rounded-full px-2.5 text-xs hover:bg-white/15"
+              title="Pick random question"
+            >
+              <Shuffle className="h-3.5 w-3.5" />
+              <span>Random</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleLanguage}
@@ -709,7 +816,7 @@ export function QuickObservationDrawer({
             </Button>
             <Button
               type="button"
-              disabled={saving || !note.trim()}
+              disabled={saving}
               onClick={() =>
                 onSave({
                   scope,
@@ -717,7 +824,7 @@ export function QuickObservationDrawer({
                   status,
                   outcomeCode,
                   themeId: defaultThemeId,
-                  note: note.trim(),
+                  note: note.trim() || `${OBSERVATION_STATUS_LABELS[status].en} during ${outcomeCode}`,
                 })
               }
               className="bg-emerald-600 text-white hover:bg-emerald-700"
