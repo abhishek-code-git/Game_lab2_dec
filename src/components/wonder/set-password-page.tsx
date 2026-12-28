@@ -27,9 +27,35 @@ export function SetPasswordPage(): ReactElement {
     let active = true;
     void (async () => {
       try {
-        // Match ?branch=<slug> so invite/reset links always open against that branch's own database.
+        // Match ?branch=<slug> (or user_metadata.branch_slug inside an implicit recovery hash)
+        // so invite/reset links always open against that branch's own database.
+        let hashAccessToken = "";
+        let hashRefreshToken = "";
         if (typeof window !== "undefined") {
-          const branchSlug = new URLSearchParams(window.location.search).get("branch")?.trim().toLowerCase();
+          const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+          hashAccessToken = hashParams.get("access_token") ?? "";
+          hashRefreshToken = hashParams.get("refresh_token") ?? "";
+
+          let branchSlug =
+            new URLSearchParams(window.location.search).get("branch")?.trim().toLowerCase() ?? "";
+
+          // Infer branch_slug from the recovery JWT payload if Supabase stripped query params.
+          if (!branchSlug && hashAccessToken.split(".").length === 3) {
+            try {
+              const part = hashAccessToken.split(".")[1];
+              if (part) {
+                const payload = JSON.parse(
+                  atob(part.replace(/-/g, "+").replace(/_/g, "/")),
+                ) as { user_metadata?: { branch_slug?: unknown } };
+                if (typeof payload.user_metadata?.branch_slug === "string") {
+                  branchSlug = payload.user_metadata.branch_slug.trim().toLowerCase();
+                }
+              }
+            } catch {
+              // Ignore malformed token payload.
+            }
+          }
+
           if (branchSlug && branchSlug !== "default") {
             let matched: ActiveBranchConfig | undefined;
             try {
@@ -71,6 +97,22 @@ export function SetPasswordPage(): ReactElement {
             setActiveBranchConfig(null);
           }
         }
+
+        // Explicitly hydrate Supabase session when arriving via #access_token=...&refresh_token=...
+        if (hashAccessToken && hashRefreshToken) {
+          const { data: setRes, error: setErr } = await supabase.auth.setSession({
+            access_token: hashAccessToken,
+            refresh_token: hashRefreshToken,
+          });
+          if (!setErr && setRes.session?.user && active) {
+            setHasSession(true);
+            setUserEmail(setRes.session.user.email ?? "");
+            // Remove sensitive tokens from the URL bar once hydrated.
+            window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+            return;
+          }
+        }
+
         const { data } = await supabase.auth.getSession();
         if (!active) return;
         if (data.session?.user) {

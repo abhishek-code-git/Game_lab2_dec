@@ -40,6 +40,16 @@ export function SignInPage(): ReactElement {
   useEffect(() => {
     let mounted = true;
 
+    // If Supabase falls back to the Site URL (/) with an invite/recovery token hash,
+    // forward immediately to /auth/set-password preserving both query and hash.
+    if (typeof window !== "undefined") {
+      const hash = window.location.hash;
+      if (hash && /access_token=/i.test(hash) && /type=(recovery|invite|signup)/i.test(hash)) {
+        window.location.replace(`/auth/set-password${window.location.search}${hash}`);
+        return;
+      }
+    }
+
     const resolveUrlBranch = async () => {
       const params = new URLSearchParams(window.location.search);
       const urlBranch = params.get("branch")?.trim().toLowerCase() ?? "";

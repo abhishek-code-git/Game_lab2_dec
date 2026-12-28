@@ -244,6 +244,7 @@ export async function POST(req: Request): Promise<NextResponse> {
       email,
       role,
       mode,
+      requestedRedirectTo: redirectTo,
       actionLink,
       message,
     });
