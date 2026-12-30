@@ -181,8 +181,8 @@ as $$
     select 1 from public.user_roles
     where user_id = u
       and (
-        lower(role) = lower(r)
-        or (lower(r) in ('owner', 'principal') and lower(role) in ('owner', 'principal'))
+        lower(role::text) = lower(r)
+        or (lower(r) in ('owner', 'principal') and lower(role::text) in ('owner', 'principal'))
       )
   );
 $$;
@@ -195,7 +195,7 @@ security definer
 set search_path = public
 as $$
   select not exists (
-    select 1 from public.user_roles where lower(role) in ('owner', 'principal')
+    select 1 from public.user_roles where lower(role::text) in ('owner', 'principal')
   );
 $$;
 

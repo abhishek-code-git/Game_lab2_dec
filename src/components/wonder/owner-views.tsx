@@ -285,7 +285,7 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
                 ₹ Finance
               </Button>
               <Button size="sm" variant="outline" onClick={() => setSection("Setup Plan")} className="bg-white">
-                Setup Plan
+                School Setup &amp; Readiness
               </Button>
               <Button size="sm" variant="outline" onClick={() => setSection("Teachers")} className="bg-white">
                 <Plus /> Add teacher

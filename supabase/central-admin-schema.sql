@@ -236,3 +236,12 @@ alter default privileges in schema public grant all on sequences to service_role
 grant select on public.master_games, public.master_curriculum_plans to anon, authenticated;
 grant select on public.central_admins, public.network_schools, public.school_metric_snapshots,
   public.branch_sync_tokens, public.v_network_school_overview to authenticated;
+
+-- Optional: Shared Setup & Readiness Planner state (keeps branches free of extra SQL migrations!)
+create table if not exists public.setup_planner_state (
+  branch_slug text primary key,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.setup_planner_state enable row level security;
+grant all privileges on public.setup_planner_state to service_role;
