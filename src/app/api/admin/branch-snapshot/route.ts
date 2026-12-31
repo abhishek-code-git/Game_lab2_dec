@@ -87,9 +87,7 @@ export async function GET(req: Request): Promise<NextResponse> {
         .filter((r) => String(r.role).trim().toLowerCase() === "teacher")
         .map((r) => r.user_id),
     );
-    const teachers = (profilesRes.data ?? []).filter(
-      (p) => teacherIds.size === 0 || teacherIds.has(p.id),
-    );
+    const teachers = (profilesRes.data ?? []).filter((p) => teacherIds.has(p.id));
 
     return NextResponse.json({
       ok: true,

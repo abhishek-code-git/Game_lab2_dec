@@ -223,7 +223,11 @@ set search_path = public
 as $$
   select jsonb_build_object(
     'active_students', (select count(*) from public.students where active = true),
-    'active_teachers', (select count(*) from public.profiles where is_active = true),
+    'active_teachers', (
+      select count(*) from public.user_roles ur
+      join public.profiles p on p.id = ur.user_id
+      where lower(ur.role::text) = 'teacher' and p.is_active = true
+    ),
     'classes_count', (select count(*) from public.classes),
     'published_games', (select count(*) from public.games where status = 'published'),
     'sessions_last_7d', (

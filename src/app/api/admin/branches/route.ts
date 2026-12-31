@@ -39,7 +39,43 @@ async function fetchLiveBranchCounts(branch: {
     return null;
   }
 
-  // 1) Try aggregate-only RPC first (zero child PII, works with public publishable key)
+  // 1) Prefer exact role-scoped counts via that branch's server-only secret key
+  //    so Owners/Principals are NEVER miscounted as Teachers.
+  try {
+    const resolved = await resolveBranchServerConfig({
+      branchSlug: branch.slug,
+      targetSupabaseUrl: branch.supabaseUrl,
+    });
+    if (resolved.serviceRoleKey) {
+      const admin = createScopedAdminClient(resolved.supabaseUrl, resolved.serviceRoleKey);
+      const [sRes, rolesRes, profilesRes, cRes] = await Promise.all([
+        admin.from("students").select("*", { count: "exact", head: true }).eq("active", true),
+        admin.from("user_roles").select("user_id,role"),
+        admin.from("profiles").select("id,is_active"),
+        admin.from("classes").select("*", { count: "exact", head: true }),
+      ]);
+      if (!sRes.error || !rolesRes.error || !cRes.error) {
+        const activeIds = new Set(
+          (profilesRes.data ?? []).filter((p) => p.is_active !== false).map((p) => p.id),
+        );
+        const teacherCount = (rolesRes.data ?? []).filter(
+          (r) =>
+            String(r.role).trim().toLowerCase() === "teacher" &&
+            (profilesRes.error ? true : activeIds.has(r.user_id)),
+        ).length;
+        return {
+          students: sRes.count ?? 0,
+          teachers: teacherCount,
+          classes: cRes.count ?? 0,
+          liveConnected: true,
+        };
+      }
+    }
+  } catch {
+    // Fall through to aggregate-only RPC fallback.
+  }
+
+  // 2) Fallback: aggregate-only RPC (zero child PII, works with public publishable key)
   try {
     const pub = createClient(branch.supabaseUrl, branch.publishableKey, {
       global: { fetch: createServerKeyFetch(branch.publishableKey) },
@@ -54,32 +90,6 @@ async function fetchLiveBranchCounts(branch: {
         classes: Number(m["classes_count"] ?? 0) || 0,
         liveConnected: true,
       };
-    }
-  } catch {
-    // Fall through to service-role count fallback.
-  }
-
-  // 2) Fallback: exact HEAD counts via that branch's server-only secret key (no row data fetched)
-  try {
-    const resolved = await resolveBranchServerConfig({
-      branchSlug: branch.slug,
-      targetSupabaseUrl: branch.supabaseUrl,
-    });
-    if (resolved.serviceRoleKey) {
-      const admin = createScopedAdminClient(resolved.supabaseUrl, resolved.serviceRoleKey);
-      const [sRes, tRes, cRes] = await Promise.all([
-        admin.from("students").select("*", { count: "exact", head: true }).eq("active", true),
-        admin.from("profiles").select("*", { count: "exact", head: true }).eq("is_active", true),
-        admin.from("classes").select("*", { count: "exact", head: true }),
-      ]);
-      if (!sRes.error || !tRes.error || !cRes.error) {
-        return {
-          students: sRes.count ?? 0,
-          teachers: tRes.count ?? 0,
-          classes: cRes.count ?? 0,
-          liveConnected: true,
-        };
-      }
     }
   } catch {
     // Ignore individual branch unreachable errors.
