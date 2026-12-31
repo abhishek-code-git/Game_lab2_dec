@@ -421,12 +421,50 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
     });
   }
 
+  function branchStudentPrefix(): string {
+    const active = getActiveBranchConfig();
+    const rawSource = (active?.slug || active?.name || school || "TCS").trim();
+    const tokens = rawSource
+      .replace(/[^a-zA-Z0-9\s-]/g, " ")
+      .split(/[\s-]+/)
+      .map((w) => w.trim())
+      .filter((w) => w.length > 0);
+    const generic = new Set(["the", "centennial", "school", "kids", "kindergarten", "preschool", "campus", "branch"]);
+    const meaningful = tokens.filter((w) => !generic.has(w.toLowerCase()));
+    const picked = meaningful.length > 0 ? meaningful : tokens;
+    if (picked.length === 0) return "TCS";
+    if (picked.length === 1) {
+      return (picked[0] ?? "TCS").slice(0, 3).toUpperCase().padEnd(2, "X");
+    }
+    return picked
+      .slice(0, 3)
+      .map((w) => w[0] ?? "")
+      .join("")
+      .toUpperCase();
+  }
+
   function nextStudentCode(offset = 0): string {
+    const prefix = branchStudentPrefix();
+    const re = new RegExp(`^${prefix}-(\\d+)$`, "i");
     const maxNum = students.reduce((max, s) => {
-      const num = Number(s.code.replace(/\D/g, ""));
+      const m = re.exec(s.code.trim());
+      if (!m?.[1]) return max;
+      const num = Number(m[1]);
       return Number.isFinite(num) ? Math.max(max, num) : max;
     }, 100);
-    return `W-${maxNum + 1 + offset}`;
+    return `${prefix}-${maxNum + 1 + offset}`;
+  }
+
+  async function handleCompleteSession(sessionId: string) {
+    const { error: err } = await supabase
+      .from("sessions")
+      .update({ completed: true, ended_at: new Date().toISOString() })
+      .eq("id", sessionId);
+    if (err) setError(err.message);
+    else {
+      setNotice("Session marked as completed.");
+      await refresh();
+    }
   }
 
   async function handleAddClass(
@@ -1473,6 +1511,7 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
               onPreviewGame={handlePreviewGame}
               onStartSession={handleStartSession}
               onResumeSession={handleResumeSession}
+              onCompleteSession={handleCompleteSession}
               onSaveObservation={handleSaveTeacherObservation}
               onSignOut={signOut}
               onLaunchClassroomMode={handleLaunchClassroomMode}

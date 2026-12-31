@@ -198,9 +198,10 @@ export function SetupReadinessOverview({ embedded = false }: { embedded?: boolea
       </section>
 
       <p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-600">
-        <strong className="text-[#1E325C]">Planning Note:</strong> Ambience ideas, facility checklists,
-        and equipment templates are offered as optional guidance — always confirm statutory licenses
-        and safety requirements applicable to your state, age group, and school type.
+        <strong className="text-[#1E325C]">Design Suggestion Showcase:</strong> Every campus photo,
+        room ambience idea, facility list, and equipment guide here is an optional design suggestion
+        to inspire your branch — nothing is mandatory. Adapt freely to your space, local rules, and
+        budget.
       </p>
     </div>
   );
@@ -211,14 +212,14 @@ export function SetupReadinessOverview({ embedded = false }: { embedded?: boolea
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
-              Education Business Workspace
+              Optional Campus Design Suggestions
             </p>
             <h2 className="mt-0.5 text-2xl font-bold tracking-tight text-[#1E325C] sm:text-3xl">
-              School Setup &amp; Readiness
+              School Setup &amp; Design Guide
             </h2>
             <p className="mt-1 max-w-2xl text-sm text-slate-600">
-              Open each dedicated section below to plan your campus gallery, rooms, facilities,
-              equipment inventory, and safety documentation without clutter.
+              Explore curated campus design photos, room layout ideas, facilities, equipment, and
+              safety checklists — shared strictly as helpful inspiration for your school.
             </p>
           </div>
           <Button asChild variant="outline" size="sm" className="rounded-xl bg-white">

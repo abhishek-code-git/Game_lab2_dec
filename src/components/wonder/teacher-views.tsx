@@ -121,6 +121,7 @@ export type TeacherViewsProps = {
     character: string;
   }) => Promise<void>;
   onResumeSession?: (session: SessionRow) => Promise<void>;
+  onCompleteSession?: (sessionId: string) => Promise<void>;
   onSaveObservation?: (input: {
     classId: string;
     sessionId?: string | undefined;
@@ -1371,89 +1372,144 @@ export function TeacherViews(props: TeacherViewsProps): ReactElement | null {
           {classes.map((cls) => {
             const roster = students.filter((s) => s.class_id === cls.id && s.active);
             const history = sessions.filter((s) => s.class_id === cls.id);
+            const completedCount = history.filter((s) => s.completed).length;
+            const classObsCount = observations.filter((o) => o.class_id === cls.id).length;
+            const latestSession = history[0];
             const classGroups = props.studentGroups.filter((g) => g.class_id === cls.id);
+            const levelLabel = cls.curriculum_level ?? (cls.age_group === "4-6" ? "Preschool-II" : "Preschool-I");
             return (
-              <section key={cls.id} className="ww-panel p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-lg font-semibold">{cls.name}</h3>
-                    <p className="text-xs text-muted-foreground">
-                      {cls.curriculum_level ?? `Age ${cls.age_group}`} · {roster.length} children · {history.length} sessions
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openQuickObs({ classId: cls.id, lessonTitle: `${cls.name} Check-in` })}
-                    >
-                      <ClipboardCheck className="h-3.5 w-3.5" /> Observe Class
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={() =>
-                        void props.onLaunchClassroomMode?.({
-                          classId: cls.id,
-                          lang: language,
-                        })
-                      }
-                    >
-                      <MonitorPlay className="h-3.5 w-3.5" /> Classroom Mode
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {roster.map((student) => (
-                    <button
-                      key={student.id}
-                      type="button"
-                      onClick={() => setInspectStudentId(student.id)}
-                      className="rounded-full border border-border bg-muted/40 px-3 py-1.5 text-xs font-medium text-foreground transition hover:border-primary hover:bg-primary/10"
-                    >
-                      {student.avatar_emoji} {student.code} · {student.display_name}
-                    </button>
-                  ))}
-                  {roster.length === 0 && (
-                    <p className="text-xs text-muted-foreground">No children currently listed in this class.</p>
-                  )}
-                </div>
-
-                {classGroups.length > 0 && (
-                  <div className="mt-4 border-t border-border pt-3">
-                    <p className="mb-2 text-xs font-semibold text-muted-foreground">Turn-taking groups</p>
+              <section key={cls.id} className="ww-panel overflow-hidden border-t-4 border-t-[#1E325C]">
+                <div className="bg-slate-50/70 p-5 sm:p-6">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="ww-display text-xl font-bold text-[#1E325C]">{cls.name}</h3>
+                        <span className="rounded-full bg-[#1E325C]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#1E325C]">
+                          {levelLabel}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-600">
+                        {latestSession
+                          ? `Last taught: ${new Date(latestSession.started_at).toLocaleDateString()}`
+                          : "No sessions recorded yet — launch Classroom Mode to begin."}
+                      </p>
+                    </div>
                     <div className="flex flex-wrap gap-2">
-                      {classGroups.map((grp) => (
-                        <div
-                          key={grp.id}
-                          className="inline-flex items-center gap-2 rounded-lg border border-border bg-accent/50 px-3 py-1.5 text-xs"
-                        >
-                          <span className="font-semibold">{grp.name}</span>
-                          <span className="text-muted-foreground">({grp.student_ids.length})</span>
-                          <button
-                            type="button"
-                            className="font-medium text-primary underline"
-                            onClick={() => {
-                              setSelectedClassId(cls.id);
-                              setSelectedStudentIds(grp.student_ids);
-                              setPlayMode("pairs");
-                              setSection("Start Session");
-                            }}
-                          >
-                            Use
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Delete ${grp.name}`}
-                            onClick={() => void props.onDeleteStudentGroup(grp.id)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                          </button>
-                        </div>
-                      ))}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="bg-white"
+                        onClick={() => openQuickObs({ classId: cls.id, lessonTitle: `${cls.name} Check-in` })}
+                      >
+                        <ClipboardCheck className="h-3.5 w-3.5" /> Observe
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="bg-white"
+                        onClick={() => {
+                          setSelectedClassId(cls.id);
+                          setSection("Start Session");
+                        }}
+                      >
+                        <Play className="h-3.5 w-3.5" /> Start Lesson
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          void props.onLaunchClassroomMode?.({
+                            classId: cls.id,
+                            lang: language,
+                          })
+                        }
+                      >
+                        <MonitorPlay className="h-3.5 w-3.5" /> Classroom Mode
+                      </Button>
                     </div>
                   </div>
-                )}
+
+                  <div className="mt-4 grid grid-cols-3 gap-2.5 sm:max-w-md">
+                    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-center">
+                      <p className="text-lg font-bold text-[#1E325C]">{roster.length}</p>
+                      <p className="text-[10px] font-semibold uppercase text-slate-500">Children</p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-center">
+                      <p className="text-lg font-bold text-teal-700">{completedCount}/{history.length}</p>
+                      <p className="text-[10px] font-semibold uppercase text-slate-500">Sessions Done</p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-center">
+                      <p className="text-lg font-bold text-amber-700">{classObsCount}</p>
+                      <p className="text-[10px] font-semibold uppercase text-slate-500">Observations</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-5 sm:p-6">
+                  <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Class Roster (tap a child for progress &amp; portfolio)
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {roster.map((student) => (
+                      <button
+                        key={student.id}
+                        type="button"
+                        onClick={() => setInspectStudentId(student.id)}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left transition hover:border-teal-600 hover:bg-teal-50/40"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-slate-900">
+                            {student.avatar_emoji} {student.display_name}
+                          </p>
+                          <p className="font-mono text-[11px] font-semibold text-teal-700">
+                            {student.code}
+                          </p>
+                        </div>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      </button>
+                    ))}
+                  </div>
+                  {roster.length === 0 && (
+                    <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-muted-foreground">
+                      No children currently listed in this class.
+                    </p>
+                  )}
+
+                  {classGroups.length > 0 && (
+                    <div className="mt-4 border-t border-border pt-3">
+                      <p className="mb-2 text-xs font-semibold text-muted-foreground">Turn-taking groups</p>
+                      <div className="flex flex-wrap gap-2">
+                        {classGroups.map((grp) => (
+                          <div
+                            key={grp.id}
+                            className="inline-flex items-center gap-2 rounded-lg border border-border bg-accent/50 px-3 py-1.5 text-xs"
+                          >
+                            <span className="font-semibold">{grp.name}</span>
+                            <span className="text-muted-foreground">({grp.student_ids.length})</span>
+                            <button
+                              type="button"
+                              className="font-medium text-primary underline"
+                              onClick={() => {
+                                setSelectedClassId(cls.id);
+                                setSelectedStudentIds(grp.student_ids);
+                                setPlayMode("pairs");
+                                setSection("Start Session");
+                              }}
+                            >
+                              Use
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Delete ${grp.name}`}
+                              onClick={() => void props.onDeleteStudentGroup(grp.id)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </section>
             );
           })}
@@ -1533,8 +1589,10 @@ export function TeacherViews(props: TeacherViewsProps): ReactElement | null {
     );
   }
 
-  // 4. MY SESSIONS — Recent, In Progress, Completed + Continue / Review / Record Observation
+  // 4. MY SESSIONS — Recent, In Progress, Completed + Continue / Mark Completed / Review
   if (section === "My Sessions") {
+    const completedTotal = sessions.filter((s) => s.completed).length;
+    const inProgressTotal = sessions.length - completedTotal;
     const filteredSessions = sessions.filter((s) => {
       if (sessionFilter === "completed") return s.completed;
       if (sessionFilter === "in_progress") return !s.completed;
@@ -1545,6 +1603,24 @@ export function TeacherViews(props: TeacherViewsProps): ReactElement | null {
       <>
         {renderQuickObsModal()}
         <div className="space-y-5">
+          {/* Calm Learning Flow & Session KPI Strip */}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="ww-panel border-t-4 border-t-[#1E325C] p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total Sessions</p>
+              <p className="mt-1 text-2xl font-bold text-[#1E325C]">{sessions.length}</p>
+            </div>
+            <div className="ww-panel border-t-4 border-t-emerald-600 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Completed</p>
+              <p className="mt-1 text-2xl font-bold text-emerald-700">{completedTotal}</p>
+            </div>
+            <div className="ww-panel border-t-4 border-t-amber-500 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">In Progress / Observations</p>
+              <p className="mt-1 text-2xl font-bold text-amber-700">
+                {inProgressTotal} <span className="text-sm font-medium text-slate-500">· {observations.length} notes</span>
+              </p>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex rounded-full border border-border bg-white p-1 shadow-xs">
               {(
@@ -1615,6 +1691,15 @@ export function TeacherViews(props: TeacherViewsProps): ReactElement | null {
                           onClick={() => void props.onResumeSession?.(s)}
                         >
                           <Play className="h-3.5 w-3.5" /> Continue
+                        </Button>
+                      )}
+                      {!s.completed && props.onCompleteSession && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => void props.onCompleteSession?.(s.id)}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Mark Completed
                         </Button>
                       )}
                       <Button
