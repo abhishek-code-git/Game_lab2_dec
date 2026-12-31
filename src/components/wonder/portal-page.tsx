@@ -638,7 +638,31 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
     }
     if (err) setError(err.message);
     else {
-      setNotice("Weekly assignment saved.");
+      // Notify every teacher assigned to this class (best-effort; never blocks assignment).
+      const game = games.find((g) => g.id === gameId);
+      const cls = classes.find((c) => c.id === cid);
+      const recipientIds = classTeachers
+        .filter((ct) => ct.class_id === cid)
+        .map((ct) => ct.user_id);
+      if (recipientIds.length > 0) {
+        try {
+          await supabase.from("notifications").insert(
+            recipientIds.map((uid) => ({
+              user_id: uid,
+              type: "assignment",
+              title: `New activity assigned for ${cls?.name ?? "your class"}`,
+              body: `${game?.title_en ?? "Activity"} (week of ${weekStart}).`,
+            })),
+          );
+        } catch {
+          // Non-blocking if notifications table is missing on this branch DB.
+        }
+      }
+      setNotice(
+        recipientIds.length > 0
+          ? `Weekly assignment saved & sent to ${recipientIds.length} teacher(s).`
+          : "Weekly assignment saved.",
+      );
       await refresh();
     }
   }
@@ -776,15 +800,62 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
     URL.revokeObjectURL(url);
   }
 
-  async function handleCreateAnnouncement(title: string, body: string, pinned: boolean) {
-    const { error: err } = await supabase
+  async function handleCreateAnnouncement(
+    title: string,
+    body: string,
+    pinned: boolean,
+    targetTeacherId?: string,
+  ) {
+    const targetTeacher = targetTeacherId
+      ? teachers.find((tc) => tc.id === targetTeacherId)
+      : undefined;
+    const storedTitle = targetTeacher ? `[To: ${targetTeacher.display_name}] ${title}` : title;
+
+    let { error: err } = await supabase
       .from("announcements")
-      .insert({ author_id: userId, title, body, pinned });
-    if (err) setError(err.message);
-    else {
-      setNotice("Announcement posted to teachers.");
-      await refresh();
+      .insert({ author_id: userId, title: storedTitle, body, pinned });
+    // Support branch schemas that use `created_by` instead of `author_id`.
+    if (err && /author_id/i.test(err.message)) {
+      const retry = await supabase
+        .from("announcements")
+        .insert({ title: storedTitle, body, pinned } as unknown as {
+          author_id: string;
+          title: string;
+          body: string;
+          pinned: boolean;
+        });
+      err = retry.error;
     }
+    if (err) {
+      setError(err.message);
+      return;
+    }
+
+    // Send real notification to the targeted teacher (or all active teachers).
+    const recipients = targetTeacher
+      ? [targetTeacher.id]
+      : teachers.filter((tc) => tc.is_active).map((tc) => tc.id);
+    if (recipients.length > 0) {
+      try {
+        await supabase.from("notifications").insert(
+          recipients.map((uid) => ({
+            user_id: uid,
+            type: targetTeacher ? "message" : "announcement",
+            title: storedTitle,
+            body,
+          })),
+        );
+      } catch {
+        // Non-blocking if notifications table is missing on this branch DB.
+      }
+    }
+
+    setNotice(
+      targetTeacher
+        ? `Message sent to ${targetTeacher.display_name}.`
+        : `Announcement posted to ${recipients.length || "all"} teacher(s).`,
+    );
+    await refresh();
   }
 
   async function handleToggleAnnouncementPin(id: string, pinned: boolean) {

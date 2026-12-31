@@ -1061,22 +1061,76 @@ export function TeacherViews(props: TeacherViewsProps): ReactElement | null {
             )}
           </section>
 
-          {/* Optional Owner Announcements (kept calm, only when present) */}
+          {/* Weekly Assigned Activities from Principal / Owner */}
+          {props.assignments.length > 0 && (
+            <section className="ww-panel border-t-4 border-t-teal-600 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="ww-display flex items-center gap-2 text-lg text-[#1E325C]">
+                  <CalendarDays className="h-4 w-4 text-teal-700" />
+                  {language === "hi" ? "इस सप्ताह के कार्य" : "Assigned This Week"}
+                </h3>
+                <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800">
+                  {props.assignments.length} {language === "hi" ? "गतिविधि" : "assigned"}
+                </span>
+              </div>
+              <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                {props.assignments.slice(0, 4).map((item) => {
+                  const game = games.find((g) => g.id === item.game_id);
+                  const cls = classes.find((c) => c.id === item.class_id);
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[#1E325C]">
+                          {language === "hi" ? game?.title_hi ?? game?.title_en : game?.title_en ?? "Activity"}
+                        </p>
+                        <p className="text-xs text-slate-600">
+                          {cls?.name ?? "Class"} · Week of {item.week_start}
+                        </p>
+                      </div>
+                      {game && (
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setSelectedClassId(item.class_id);
+                            setSelectedGameId(game.id);
+                            setSection("Start Session");
+                          }}
+                        >
+                          <Play className="h-3.5 w-3.5" /> {language === "hi" ? "शुरू करें" : "Start"}
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* Optional Owner Announcements & Direct Messages */}
           {props.announcements.length > 0 && (
             <section className="ww-panel p-5">
               <h3 className="ww-display flex items-center gap-2 text-lg">
-                <Megaphone className="h-4 w-4 text-primary" /> School Notices
+                <Megaphone className="h-4 w-4 text-primary" /> School Notices &amp; Messages
               </h3>
               <div className="mt-3 space-y-2">
-                {props.announcements.slice(0, 2).map((a) => {
+                {props.announcements.slice(0, 4).map((a) => {
                   const isRead = props.announcementReads.some(
                     (r) => r.announcement_id === a.id && r.user_id === props.userId,
                   );
+                  const isDirect = a.title.startsWith("[To: ");
                   return (
                     <div key={a.id} className="flex items-start justify-between gap-2 rounded-lg border border-border bg-muted/25 p-3 text-sm">
                       <div>
                         <p className="font-semibold">
                           {a.pinned && <Pin className="mr-1 inline h-3.5 w-3.5 text-amber-600" />}
+                          {isDirect && (
+                            <span className="mr-1.5 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-900">
+                              Direct
+                            </span>
+                          )}
                           {a.title}
                         </p>
                         <p className="mt-0.5 text-xs text-muted-foreground">{a.body}</p>

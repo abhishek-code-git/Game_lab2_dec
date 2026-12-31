@@ -134,7 +134,12 @@ export type OwnerViewsProps = {
   onDeleteOldSessions: () => Promise<void>;
   onDownloadCsv: () => void;
   onDownloadJsonBackup: () => void;
-  onCreateAnnouncement: (title: string, body: string, pinned: boolean) => Promise<void>;
+  onCreateAnnouncement: (
+    title: string,
+    body: string,
+    pinned: boolean,
+    targetTeacherId?: string,
+  ) => Promise<void>;
   onToggleAnnouncementPin: (id: string, pinned: boolean) => Promise<void>;
   onDeleteAnnouncement: (id: string) => Promise<void>;
   onAddTrainingItem: (teacherId: string, topic: string, dueDate: string) => Promise<void>;
@@ -1277,11 +1282,18 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
             value={assignClassId || classes[0]?.id || ""}
             onChange={(e) => setAssignClassId(e.target.value)}
           >
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+            {classes.map((c) => {
+              const assignedNames = classTeachers
+                .filter((ct) => ct.class_id === c.id)
+                .map((ct) => teachers.find((tc) => tc.id === ct.user_id)?.display_name)
+                .filter(Boolean)
+                .join(", ");
+              return (
+                <option key={c.id} value={c.id}>
+                  {c.name}{assignedNames ? ` — ${assignedNames}` : " (no teacher assigned)"}
+                </option>
+              );
+            })}
           </select>
           <select
             className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -1310,23 +1322,38 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
         </form>
 
         <div className="ww-panel divide-y divide-border">
-          {assignments.map((item) => {
-            const game = games.find((g) => g.id === item.game_id);
-            const cls = classes.find((c) => c.id === item.class_id);
-            return (
-              <div key={item.id} className="flex items-center justify-between gap-3 px-5 py-4">
-                <div>
-                  <p className="font-medium">
-                    {game?.title_en ?? "Activity"} → {cls?.name ?? "Class"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">Week of {item.week_start}</p>
+          {assignments.length === 0 ? (
+            <div className="p-8 text-center text-sm text-muted-foreground">
+              No weekly assignments yet. Assign a published activity to a class and its teacher will
+              see it immediately on Teacher Home.
+            </div>
+          ) : (
+            assignments.map((item) => {
+              const game = games.find((g) => g.id === item.game_id);
+              const cls = classes.find((c) => c.id === item.class_id);
+              const assignedNames = classTeachers
+                .filter((ct) => ct.class_id === item.class_id)
+                .map((ct) => teachers.find((tc) => tc.id === ct.user_id)?.display_name)
+                .filter(Boolean)
+                .join(", ");
+              return (
+                <div key={item.id} className="flex items-center justify-between gap-3 px-5 py-4">
+                  <div>
+                    <p className="font-medium">
+                      {game?.title_en ?? "Activity"} → {cls?.name ?? "Class"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Week of {item.week_start}
+                      {assignedNames ? ` · Sent to ${assignedNames}` : " · No teacher assigned yet"}
+                    </p>
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => void props.onDeleteAssignment(item.id)}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => void props.onDeleteAssignment(item.id)}>
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       </div>
     );
@@ -1596,6 +1623,7 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
       <OwnerAnnouncementsSection
         announcements={props.announcements}
         reads={props.announcementReads}
+        teachers={teachers}
         teacherCount={activeTeachers}
         onCreate={props.onCreateAnnouncement}
         onTogglePin={props.onToggleAnnouncementPin}

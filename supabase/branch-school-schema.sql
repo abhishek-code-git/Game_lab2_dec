@@ -154,10 +154,39 @@ create table if not exists public.device_issues (
 
 create table if not exists public.announcements (
   id uuid primary key default gen_random_uuid(),
+  author_id uuid references auth.users(id),
   title text not null,
   body text not null,
   pinned boolean not null default false,
   created_by uuid references auth.users(id),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.announcement_reads (
+  announcement_id uuid not null references public.announcements(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  read_at timestamptz not null default now(),
+  primary key (announcement_id, user_id)
+);
+
+create table if not exists public.assignments (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes(id) on delete cascade,
+  game_id uuid not null references public.games(id) on delete cascade,
+  week_start date not null,
+  assigned_by uuid references auth.users(id),
+  created_at timestamptz not null default now(),
+  unique (game_id, class_id, week_start)
+);
+
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  type text not null default 'announcement',
+  title text not null,
+  body text not null default '',
+  link text,
+  read_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -370,6 +399,33 @@ drop policy if exists "Owners manage announcements" on public.announcements;
 create policy "Owners manage announcements" on public.announcements for all
   using (public.has_role(auth.uid(), 'owner')) with check (public.has_role(auth.uid(), 'owner'));
 
+alter table public.announcement_reads enable row level security;
+drop policy if exists "Read announcement_reads" on public.announcement_reads;
+create policy "Read announcement_reads" on public.announcement_reads for select
+  using (user_id = auth.uid() or public.has_role(auth.uid(), 'owner'));
+drop policy if exists "Mark announcement read" on public.announcement_reads;
+create policy "Mark announcement read" on public.announcement_reads for insert
+  with check (user_id = auth.uid());
+
+alter table public.assignments enable row level security;
+drop policy if exists "Read assignments" on public.assignments;
+create policy "Read assignments" on public.assignments for select
+  using (public.has_role(auth.uid(), 'owner') or public.can_access_class(class_id));
+drop policy if exists "Owners manage assignments" on public.assignments;
+create policy "Owners manage assignments" on public.assignments for all
+  using (public.has_role(auth.uid(), 'owner')) with check (public.has_role(auth.uid(), 'owner'));
+
+alter table public.notifications enable row level security;
+drop policy if exists "Read own notifications" on public.notifications;
+create policy "Read own notifications" on public.notifications for select
+  using (user_id = auth.uid() or public.has_role(auth.uid(), 'owner'));
+drop policy if exists "Update own notifications" on public.notifications;
+create policy "Update own notifications" on public.notifications for update
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "Owners send notifications" on public.notifications;
+create policy "Owners send notifications" on public.notifications for insert
+  with check (public.has_role(auth.uid(), 'owner'));
+
 drop policy if exists "Read activity_log" on public.activity_log;
 create policy "Read activity_log" on public.activity_log for select
   using (public.has_role(auth.uid(), 'owner'));
@@ -388,6 +444,7 @@ grant select on public.user_roles, public.profiles, public.school_settings to au
 grant select, insert, update, delete on public.classes, public.class_teachers, public.students,
   public.student_groups, public.sessions, public.session_students, public.observations,
   public.child_portfolios, public.devices, public.device_issues, public.announcements,
+  public.announcement_reads, public.assignments, public.notifications,
   public.activity_log to authenticated;
 grant select on public.games to anon, authenticated;
 

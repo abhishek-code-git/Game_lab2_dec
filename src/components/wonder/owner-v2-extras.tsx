@@ -247,32 +247,64 @@ export function OwnerChartsPanel(props: {
 export function OwnerAnnouncementsSection(props: {
   announcements: Array<AnnouncementRow>;
   reads: Array<AnnouncementReadRow>;
+  teachers?: Array<ProfileRow>;
   teacherCount: number;
-  onCreate: (title: string, body: string, pinned: boolean) => Promise<void>;
+  onCreate: (
+    title: string,
+    body: string,
+    pinned: boolean,
+    targetTeacherId?: string,
+  ) => Promise<void>;
   onTogglePin: (id: string, pinned: boolean) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }): ReactElement {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [pinned, setPinned] = useState(false);
+  const [targetTeacherId, setTargetTeacherId] = useState("");
+
+  const teacherList = props.teachers ?? [];
 
   return (
     <div className="space-y-6">
       <div className="ww-panel p-5">
         <h3 className="ww-display mb-3 flex items-center gap-2 text-lg">
-          <Megaphone className="h-4 w-4 text-primary" /> Post announcement to teachers
+          <Megaphone className="h-4 w-4 text-primary" /> Send announcement or teacher message
         </h3>
         <div className="space-y-3">
+          {teacherList.length > 0 && (
+            <label className="block text-xs font-semibold text-muted-foreground">
+              Send to
+              <select
+                value={targetTeacherId}
+                onChange={(e) => setTargetTeacherId(e.target.value)}
+                className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
+              >
+                <option value="">All Teachers ({teacherList.length})</option>
+                {teacherList.map((tc) => (
+                  <option key={tc.id} value={tc.id}>
+                    Direct message → {tc.display_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <Input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Announcement title"
+            placeholder={
+              targetTeacherId ? "Message subject (e.g. Tomorrow's circle time)" : "Announcement title"
+            }
           />
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
             rows={3}
-            placeholder="Write a clear message for teachers…"
+            placeholder={
+              targetTeacherId
+                ? "Write a direct message for this teacher…"
+                : "Write a clear message for all teachers…"
+            }
             className="w-full rounded-md border border-input bg-background p-3 text-sm"
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -287,55 +319,78 @@ export function OwnerAnnouncementsSection(props: {
             <Button
               disabled={!title.trim() || !body.trim()}
               onClick={async () => {
-                await props.onCreate(title.trim(), body.trim(), pinned);
+                await props.onCreate(
+                  title.trim(),
+                  body.trim(),
+                  pinned,
+                  targetTeacherId || undefined,
+                );
                 setTitle("");
                 setBody("");
                 setPinned(false);
               }}
             >
-              <Plus className="h-4 w-4" /> Post announcement
+              <Plus className="h-4 w-4" />
+              {targetTeacherId ? "Send to Teacher" : "Post Announcement"}
             </Button>
           </div>
         </div>
       </div>
 
       <div className="space-y-3">
-        {props.announcements.map((a) => {
-          const readCount = props.reads.filter((r) => r.announcement_id === a.id).length;
-          return (
-            <div key={a.id} className="ww-panel p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    {a.pinned && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-secondary-foreground">
-                        <Pin className="h-3 w-3" /> Pinned
+        {props.announcements.length === 0 ? (
+          <div className="ww-panel p-8 text-center text-sm text-muted-foreground">
+            No announcements posted yet. Use the form above to notify all teachers or send a direct
+            message.
+          </div>
+        ) : (
+          props.announcements.map((a) => {
+            const readCount = props.reads.filter((r) => r.announcement_id === a.id).length;
+            const isDirect = a.title.startsWith("[To: ");
+            return (
+              <div key={a.id} className="ww-panel p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {a.pinned && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-secondary-foreground">
+                          <Pin className="h-3 w-3" /> Pinned
+                        </span>
+                      )}
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          isDirect
+                            ? "bg-sky-50 text-sky-800"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {isDirect ? "Direct Message" : "All Teachers"}
                       </span>
-                    )}
-                    <h4 className="font-semibold text-foreground">{a.title}</h4>
+                      <h4 className="font-semibold text-foreground">{a.title}</h4>
+                    </div>
+                    <p className="mt-1 text-sm text-muted-foreground">{a.body}</p>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      {new Date(a.created_at).toLocaleDateString()} · Read by {readCount} /{" "}
+                      {isDirect ? 1 : Math.max(1, props.teacherCount)} teacher(s)
+                    </p>
                   </div>
-                  <p className="mt-1 text-sm text-muted-foreground">{a.body}</p>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    {new Date(a.created_at).toLocaleDateString()} · Read by {readCount} /{" "}
-                    {Math.max(1, props.teacherCount)} teachers
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void props.onTogglePin(a.id, !a.pinned)}
-                  >
-                    {a.pinned ? "Unpin" : "Pin"}
-                  </Button>
-                  <Button variant="ghost" size="icon" onClick={() => void props.onDelete(a.id)}>
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void props.onTogglePin(a.id, !a.pinned)}
+                    >
+                      {a.pinned ? "Unpin" : "Pin"}
+                    </Button>
+                    <Button variant="ghost" size="icon" onClick={() => void props.onDelete(a.id)}>
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })
+        )}
       </div>
     </div>
   );
