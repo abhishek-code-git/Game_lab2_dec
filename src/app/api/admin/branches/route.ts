@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { createServerKeyFetch } from "@/lib/server-branch-resolver";
+import {
+  createScopedAdminClient,
+  createServerKeyFetch,
+  resolveBranchServerConfig,
+} from "@/lib/server-branch-resolver";
 
 export type AdminBranchRecord = {
   id: string;
@@ -23,13 +27,72 @@ export type AdminBranchRecord = {
   students: number;
   teachers: number;
   classes: number;
+  liveConnected?: boolean;
 };
+
+async function fetchLiveBranchCounts(branch: {
+  slug: string;
+  supabaseUrl: string;
+  publishableKey: string;
+}): Promise<{ students: number; teachers: number; classes: number; liveConnected: boolean } | null> {
+  if (!branch.supabaseUrl || !/^https?:\/\//.test(branch.supabaseUrl) || !branch.publishableKey) {
+    return null;
+  }
+
+  // 1) Try aggregate-only RPC first (zero child PII, works with public publishable key)
+  try {
+    const pub = createClient(branch.supabaseUrl, branch.publishableKey, {
+      global: { fetch: createServerKeyFetch(branch.publishableKey) },
+      auth: { persistSession: false, autoRefreshToken: false, storage: undefined },
+    });
+    const { data, error } = await pub.rpc("get_central_metrics_summary");
+    if (!error && data && typeof data === "object") {
+      const m = data as Record<string, unknown>;
+      return {
+        students: Number(m["active_students"] ?? 0) || 0,
+        teachers: Number(m["active_teachers"] ?? 0) || 0,
+        classes: Number(m["classes_count"] ?? 0) || 0,
+        liveConnected: true,
+      };
+    }
+  } catch {
+    // Fall through to service-role count fallback.
+  }
+
+  // 2) Fallback: exact HEAD counts via that branch's server-only secret key (no row data fetched)
+  try {
+    const resolved = await resolveBranchServerConfig({
+      branchSlug: branch.slug,
+      targetSupabaseUrl: branch.supabaseUrl,
+    });
+    if (resolved.serviceRoleKey) {
+      const admin = createScopedAdminClient(resolved.supabaseUrl, resolved.serviceRoleKey);
+      const [sRes, tRes, cRes] = await Promise.all([
+        admin.from("students").select("*", { count: "exact", head: true }).eq("active", true),
+        admin.from("profiles").select("*", { count: "exact", head: true }).eq("is_active", true),
+        admin.from("classes").select("*", { count: "exact", head: true }),
+      ]);
+      if (!sRes.error || !tRes.error || !cRes.error) {
+        return {
+          students: sRes.count ?? 0,
+          teachers: tRes.count ?? 0,
+          classes: cRes.count ?? 0,
+          liveConnected: true,
+        };
+      }
+    }
+  } catch {
+    // Ignore individual branch unreachable errors.
+  }
+
+  return null;
+}
 
 /**
  * GET /api/admin/branches
- * Reads the live list of registered school branches + latest aggregate KPIs
- * directly from Central Admin DB (`v_network_school_overview` / `network_schools`).
- * Never exposes any service_role / secret key.
+ * Reads registered school branches from Central Admin DB AND dynamically polls
+ * each branch's own Supabase database in parallel for fresh aggregate KPI counts
+ * (zero child PII returned; never exposes any service_role / secret key).
  */
 export async function GET(): Promise<NextResponse> {
   const url =
@@ -55,7 +118,6 @@ export async function GET(): Promise<NextResponse> {
       auth: { persistSession: false, autoRefreshToken: false, storage: undefined },
     });
 
-    // Prefer overview view (includes latest KPI snapshot); fall back to network_schools table.
     let res = await admin
       .from("v_network_school_overview")
       .select("*")
@@ -81,7 +143,7 @@ export async function GET(): Promise<NextResponse> {
     }
 
     const rows = (res.data ?? []) as Array<Record<string, unknown>>;
-    const branches: AdminBranchRecord[] = rows.map((row) => {
+    const baseBranches: AdminBranchRecord[] = rows.map((row) => {
       const slug = String(row["slug"] ?? "");
       const statusRaw = String(row["status"] ?? "Upcoming");
       return {
@@ -111,7 +173,35 @@ export async function GET(): Promise<NextResponse> {
       };
     });
 
-    return NextResponse.json({ ok: true, configured: true, branches });
+    // Dynamically pull live aggregate KPIs from every connected branch database in parallel
+    const liveResults = await Promise.allSettled(
+      baseBranches.map((b) =>
+        fetchLiveBranchCounts({
+          slug: b.slug,
+          supabaseUrl: b.supabaseUrl,
+          publishableKey: b.publishableKey,
+        }),
+      ),
+    );
+
+    const enriched: AdminBranchRecord[] = baseBranches.map((b, i) => {
+      const r = liveResults[i];
+      if (r && r.status === "fulfilled" && r.value) {
+        return {
+          ...b,
+          students: r.value.students,
+          teachers: r.value.teachers,
+          classes: r.value.classes,
+          status: "Active",
+          setupStage: "live",
+          lastSyncedAt: new Date().toISOString(),
+          liveConnected: true,
+        };
+      }
+      return { ...b, liveConnected: false };
+    });
+
+    return NextResponse.json({ ok: true, configured: true, branches: enriched });
   } catch (err) {
     return NextResponse.json(
       {

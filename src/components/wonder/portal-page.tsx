@@ -121,16 +121,13 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
     const params =
       typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
     const requestedSchool = params?.get("school")?.trim() || "";
+    const requestedBranch = params?.get("branch")?.trim().toLowerCase() || "";
     const adminPreviewRequested = params?.get("adminPreview") === "1";
 
-    let user = navigator.onLine ? (await supabase.auth.getUser()).data.user : null;
-    user ??= (await supabase.auth.getSession()).data.session?.user ?? null;
-
-    if (user === null && adminPreviewRequested) {
-      // Safe read-only Central Admin dashboard view (never bypasses RLS or private branch data)
+    async function loadAdminBranchPreview() {
       setIsAdminPreview(true);
       setAccessDenied(false);
-      setUserName("Central Admin Preview");
+      setUserName("Central Admin View");
       if (requestedSchool) setSchool(requestedSchool);
       try {
         const gameRes = hasDedicatedMasterDb()
@@ -140,7 +137,59 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
       } catch {
         setGames([]);
       }
+      if (requestedBranch) {
+        try {
+          const snapRes = await fetch(
+            `/api/admin/branch-snapshot?slug=${encodeURIComponent(requestedBranch)}`,
+            { cache: "no-store" },
+          );
+          const snap = (await snapRes.json()) as {
+            ok?: boolean;
+            message?: string;
+            schoolSettings?: { school_name?: string; academic_year?: string } | null;
+            classes?: Array<ClassRow>;
+            students?: Array<StudentRow>;
+            teachers?: Array<ProfileRow>;
+            classTeachers?: Array<ClassTeacherRow>;
+            sessions?: Array<SessionRow>;
+            observations?: Array<ObservationRow>;
+            devices?: Array<DeviceRow>;
+            deviceIssues?: Array<IssueRow>;
+            announcements?: Array<AnnouncementRow>;
+            activities?: Array<ActivityRow>;
+          };
+          if (snapRes.ok && snap.ok) {
+            setClasses(snap.classes ?? []);
+            setStudents(snap.students ?? []);
+            setTeachers(snap.teachers ?? []);
+            setClassTeachers(snap.classTeachers ?? []);
+            setSessions(snap.sessions ?? []);
+            setObservations(snap.observations ?? []);
+            setDevices(snap.devices ?? []);
+            setDeviceIssues(snap.deviceIssues ?? []);
+            setAnnouncements(snap.announcements ?? []);
+            setActivities(snap.activities ?? []);
+            if (snap.schoolSettings?.school_name && !requestedSchool) {
+              setSchool(snap.schoolSettings.school_name);
+            }
+            if (snap.schoolSettings?.academic_year) {
+              setAcademicYear(snap.schoolSettings.academic_year);
+            }
+          } else {
+            setError(snap.message ?? "Could not load this branch's live data.");
+          }
+        } catch {
+          setError("Could not reach /api/admin/branch-snapshot for this branch.");
+        }
+      }
       setLoading(false);
+    }
+
+    let user = navigator.onLine ? (await supabase.auth.getUser()).data.user : null;
+    user ??= (await supabase.auth.getSession()).data.session?.user ?? null;
+
+    if (user === null && adminPreviewRequested) {
+      await loadAdminBranchPreview();
       return;
     }
 
@@ -161,19 +210,7 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
         }) === true;
       if (!hasAccess) {
         if (adminPreviewRequested) {
-          setIsAdminPreview(true);
-          setAccessDenied(false);
-          setUserName("Central Admin Preview");
-          if (requestedSchool) setSchool(requestedSchool);
-          try {
-            const gameRes = hasDedicatedMasterDb()
-              ? await getMasterDb().from("master_games").select("*").eq("status", "published").order("age_min")
-              : await supabase.from("games").select("*").order("age_min");
-            setGames((gameRes.data ?? []) as Array<GameRow>);
-          } catch {
-            setGames([]);
-          }
-          setLoading(false);
+          await loadAdminBranchPreview();
           return;
         }
         setAccessDenied(true);

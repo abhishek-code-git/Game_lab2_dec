@@ -34,6 +34,7 @@ export function SignInPage(): ReactElement {
   const [password, setPassword] = useState("");
   const [selectedBranchSlug, setSelectedBranchSlug] = useState<string>("default");
   const [activeBranchName, setActiveBranchName] = useState<string>("");
+  const [hasBranchParam, setHasBranchParam] = useState<boolean>(false);
   const [branchError, setBranchError] = useState<string>("");
   const t = uiCopy.en;
 
@@ -53,6 +54,7 @@ export function SignInPage(): ReactElement {
     const resolveUrlBranch = async () => {
       const params = new URLSearchParams(window.location.search);
       const urlBranch = params.get("branch")?.trim().toLowerCase() ?? "";
+      setHasBranchParam(Boolean(urlBranch && urlBranch !== "default"));
 
       // No ?branch= parameter -> always connect to the Default Branch (hides all other branches).
       if (!urlBranch || urlBranch === "default") {
@@ -405,14 +407,16 @@ export function SignInPage(): ReactElement {
                 </div>
               </div>
             )}
-            <div className="mt-4 text-center text-xs">
-              <a
-                href="/admin"
-                className="inline-flex items-center gap-1 font-bold text-[#1E325C] hover:text-[#9B1C26] hover:underline"
-              >
-                Open Central Admin (All Schools) →
-              </a>
-            </div>
+            {!hasBranchParam && selectedBranchSlug === "default" && (
+              <div className="mt-4 text-center text-xs">
+                <a
+                  href="/admin"
+                  className="inline-flex items-center gap-1 font-bold text-[#1E325C] hover:text-[#9B1C26] hover:underline"
+                >
+                  Open Central Admin (All Schools) →
+                </a>
+              </div>
+            )}
           </div>
         </motion.section>
       </div>

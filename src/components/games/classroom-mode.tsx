@@ -187,7 +187,7 @@ export function ClassroomHomeView({
               </Badge>
               <Badge variant="outline" className="rounded-full">
                 {selectedLesson.isSourcePrescribed
-                  ? `SCERT ${selectedLesson.sourcePage} · ${selectedLesson.competencyCode}`
+                  ? `${selectedLesson.sourcePage} · ${selectedLesson.competencyCode}`
                   : "Game Lab Lesson Plan"}
               </Badge>
               <Badge variant="outline" className="rounded-full">
@@ -296,7 +296,7 @@ export function ClassroomHomeView({
                         {lesson.weekRange} · {lesson.competencyCode} ({lesson.outcomeCode})
                       </span>
                       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-                        {lesson.isSourcePrescribed ? "SCERT Source" : "Game Lab Plan"}
+                        {lesson.isSourcePrescribed ? "Syllabus Core" : "Game Lab Plan"}
                       </span>
                     </div>
                     <p className="mt-1 text-base font-bold text-slate-900">
@@ -732,7 +732,7 @@ export function QuickObservationDrawer({
         </div>
 
         <p className="mt-1 text-xs text-slate-500">
-          Saved without interrupting the classroom board activity. Supports formative observation per NIPUN Bharat & SCERT guidance.
+          Saved without interrupting the classroom board activity. Supports formative observation per NIPUN Bharat & Foundational Stage guidance.
         </p>
 
         <div className="mt-4 space-y-4">

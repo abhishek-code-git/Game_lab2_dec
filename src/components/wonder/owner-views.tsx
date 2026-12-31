@@ -1241,7 +1241,7 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
               variant={ownerGamesTab === "curriculum" ? "secondary" : "outline"}
               onClick={() => setOwnerGamesTab("curriculum")}
             >
-              SCERT Source Curriculum & Lesson Plans
+              Preschool Source Curriculum & Lesson Plans
             </Button>
           </div>
           <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900">

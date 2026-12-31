@@ -237,7 +237,7 @@ export const PRESCHOOL_LEVEL_DIFFS: readonly {
     preschool1Hi: "बड़ा-छोटा, कम-ज़्यादा, भारी-हल्का, AB पैटर्न, 1–5 ठोस गिनती, ₹1–₹5 पहचान",
     preschool2En: "Counting up to 10/12, clock sequence 1–12, AAB/ABC patterns, two-coin shopping up to ₹10, 3D real objects",
     preschool2Hi: "1–12 गिनती व घड़ी क्रम, AAB/ABC पैटर्न, ₹10 तक सिक्कों का जोड़, 3D वस्तु मिलान",
-    provenanceNoteEn: "Preschool-I from SCERT PDF pp. 20–37; Preschool-II marked as Proposed Progression",
+    provenanceNoteEn: "Preschool-I from Preschool-I Framework pp. 20–37; Preschool-II marked as Proposed Progression",
   },
   {
     domainEn: "Language & Literacy (CG-9..11)",
@@ -579,10 +579,10 @@ export function getLessonRecommendationsForClass(input: {
         lesson,
         isUncoveredOutcome: isUncovered,
         reasonEn: lesson.isSourcePrescribed
-          ? `SCERT ${lesson.sourcePage} (${lesson.competencyCode} · ${lesson.outcomeCode}) — ${lesson.learningObjectiveEn}`
+          ? `Syllabus ${lesson.sourcePage} (${lesson.competencyCode} · ${lesson.outcomeCode}) — ${lesson.learningObjectiveEn}`
           : `Proposed ${lesson.curriculumLevel} bridge (${lesson.competencyCode}) — ${lesson.learningObjectiveEn}`,
         reasonHi: lesson.isSourcePrescribed
-          ? `SCERT ${lesson.sourcePage} (${lesson.competencyCode}) — ${lesson.learningObjectiveHi}`
+          ? `पाठ्यक्रम ${lesson.sourcePage} (${lesson.competencyCode}) — ${lesson.learningObjectiveHi}`
           : `प्रस्तावित ${lesson.curriculumLevel} विस्तार — ${lesson.learningObjectiveHi}`,
       };
     })

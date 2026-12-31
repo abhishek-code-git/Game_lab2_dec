@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
+  ArrowRight,
   BookOpen,
   CalendarDays,
   CheckCircle2,
@@ -742,6 +743,85 @@ export function TeacherViews(props: TeacherViewsProps): ReactElement | null {
           transition={{ duration: 0.35 }}
           className="space-y-6"
         >
+          {/* Today's 4-Step Daily Learning Flow */}
+          <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                step: "1",
+                title: language === "hi" ? "स्वागत और बातचीत" : "Warm-Up & Circle Time",
+                desc:
+                  language === "hi"
+                    ? "आज की थीम से बच्चों की बात शुरू करें।"
+                    : "Greet children, sing a rhyme, and introduce today's theme aloud.",
+                action: language === "hi" ? "पाठ योजना देखें" : "Open Lesson Plan",
+                onClick: () => {
+                  setLibraryMode("lessons");
+                  setSection("Lessons & Games");
+                },
+                cls: "border-t-4 border-t-[#1E325C]",
+              },
+              {
+                step: "2",
+                title: language === "hi" ? "गतिविधि शुरू करें" : "Launch Activity",
+                desc:
+                  language === "hi"
+                    ? "उम्र के अनुसार उपयुक्त स्मार्ट-बोर्ड गेम चुनें।"
+                    : `Pick a ${activeClassLevel} activity aligned with today's learning goal.`,
+                action: language === "hi" ? "गेम लाइब्रेरी" : "Browse Activities",
+                onClick: () => {
+                  setLibraryMode("games");
+                  setSection("Lessons & Games");
+                },
+                cls: "border-t-4 border-t-teal-600",
+              },
+              {
+                step: "3",
+                title: language === "hi" ? "साथ मिलकर खेलें" : "Whole-Class Play",
+                desc:
+                  language === "hi"
+                    ? "बारी-बारी से छूकर, गिनकर और बोलकर सीखें।"
+                    : "Guide turns on the board while classmates count, speak, and cheer.",
+                action: language === "hi" ? "क्लासरूम शुरू करें" : "Start Classroom",
+                onClick: () => {
+                  if (heroRecommendation) openLessonPreparation(heroRecommendation.lesson);
+                  else setSection("Lessons & Games");
+                },
+                cls: "border-t-4 border-t-emerald-600",
+              },
+              {
+                step: "4",
+                title: language === "hi" ? "10 सेकंड का अवलोकन" : "Quick Observation",
+                desc:
+                  language === "hi"
+                    ? "पूरी कक्षा या किसी बच्चे की प्रगति दर्ज करें।"
+                    : "Note Needs Support, Developing, or Achieved in 10 seconds.",
+                action: language === "hi" ? "अवलोकन लिखें" : "Log Observation",
+                onClick: () => openQuickObs({ classId: activeClassId, lessonTitle: "Daily Learning" }),
+                cls: "border-t-4 border-t-amber-500",
+              },
+            ].map((item) => (
+              <button
+                key={item.step}
+                type="button"
+                onClick={item.onClick}
+                className={`group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md ${item.cls}`}
+              >
+                <div>
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-[#1E325C]">
+                    {item.step}
+                  </span>
+                  <h4 className="mt-2.5 text-sm font-bold text-[#1E325C] group-hover:text-teal-700">
+                    {item.title}
+                  </h4>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">{item.desc}</p>
+                </div>
+                <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-teal-700">
+                  {item.action} <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </button>
+            ))}
+          </section>
+
           {/* Today's Hero Greeting & Primary Teaching Action */}
           <section className="overflow-hidden rounded-2xl border border-[#1E325C]/15 bg-[#1E325C] text-white shadow-lg">
             <div className="ww-ribbon-bar h-2 w-full" />
@@ -943,7 +1023,7 @@ export function TeacherViews(props: TeacherViewsProps): ReactElement | null {
                       <div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
-                            {lesson.isSourcePrescribed ? `SCERT ${lesson.sourcePage}` : "Game Lab"} · {lesson.outcomeCode}
+                            {lesson.isSourcePrescribed ? `Syllabus ${lesson.sourcePage}` : "Game Lab"} · {lesson.outcomeCode}
                           </span>
                           <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${statusBadge}`}>
                             {status}

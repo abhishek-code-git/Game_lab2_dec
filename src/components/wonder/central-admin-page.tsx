@@ -10,6 +10,7 @@ import {
   Database,
   GraduationCap,
   KeyRound,
+  Lock,
   Mail,
   MapPin,
   Plus,
@@ -71,6 +72,12 @@ const LEGACY_STORAGE_KEY = "centennial-network-campuses-v2";
 const REGIONS = ["All", "Delhi", "Haryana", "Uttar Pradesh", "Jharkhand", "Punjab"] as const;
 
 export function CentralAdminPage(): ReactElement {
+  const [pinChecked, setPinChecked] = useState(false);
+  const [pinUnlocked, setPinUnlocked] = useState(false);
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState("");
+  const [pinBusy, setPinBusy] = useState(false);
+
   const [campuses, setCampuses] = useState<NetworkCampus[]>([...INITIAL_CAMPUSES]);
   const [loadingBranches, setLoadingBranches] = useState(true);
   const [branchSyncNotice, setBranchSyncNotice] = useState<{ ok: boolean; message: string } | null>(
@@ -228,9 +235,53 @@ export function CentralAdminPage(): ReactElement {
   }
 
   useEffect(() => {
-    void loadBranchesFromDb();
+    void (async () => {
+      try {
+        const res = await fetch("/api/admin/verify-pin", { cache: "no-store" });
+        const data = (await res.json()) as { unlocked?: boolean };
+        const unlocked = Boolean(data.unlocked);
+        setPinUnlocked(unlocked);
+        if (unlocked) {
+          void loadBranchesFromDb();
+        }
+      } catch {
+        setPinUnlocked(false);
+      } finally {
+        setPinChecked(true);
+      }
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function handlePinSubmit(e: SyntheticEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setPinBusy(true);
+    setPinError("");
+    try {
+      const res = await fetch("/api/admin/verify-pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: pinInput }),
+      });
+      const data = (await res.json()) as { ok?: boolean; message?: string };
+      if (!res.ok || !data.ok) {
+        setPinError(data.message ?? "Incorrect Admin PIN.");
+        return;
+      }
+      setPinInput("");
+      setPinUnlocked(true);
+      void loadBranchesFromDb();
+    } catch {
+      setPinError("Could not verify PIN. Please retry.");
+    } finally {
+      setPinBusy(false);
+    }
+  }
+
+  async function handleLockAdmin() {
+    await fetch("/api/admin/verify-pin", { method: "DELETE" }).catch(() => {});
+    setPinUnlocked(false);
+  }
 
   function persistCampuses(next: NetworkCampus[]) {
     setCampuses(next);
@@ -502,6 +553,76 @@ export function CentralAdminPage(): ReactElement {
   const totalClasses = campuses.reduce((acc, c) => acc + c.classes, 0);
   const activeCampuses = campuses.filter((c) => c.status === "Active").length;
 
+  if (!pinChecked) {
+    return (
+      <main className="ww-page flex min-h-screen items-center justify-center p-6">
+        <p className="text-sm font-medium text-slate-600">Checking Central Admin access…</p>
+      </main>
+    );
+  }
+
+  if (!pinUnlocked) {
+    return (
+      <main className="ww-page flex min-h-screen items-center justify-center px-5 py-10">
+        <motion.form
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          onSubmit={(e) => void handlePinSubmit(e)}
+          className="ww-panel w-full max-w-md overflow-hidden bg-white shadow-xl"
+        >
+          <div className="ww-ribbon-bar h-2 w-full" />
+          <div className="space-y-5 p-7 sm:p-9">
+            <div className="flex items-center gap-3">
+              <span className="ww-brand-mark flex h-12 w-12 items-center justify-center rounded-xl p-0.5">
+                <OwlMark className="h-10 w-10" />
+              </span>
+              <div>
+                <h1 className="ww-display text-xl font-bold text-[#1E325C]">
+                  The Centennial School
+                </h1>
+                <p className="text-[11px] font-semibold text-slate-500">Central Admin Hub</p>
+              </div>
+            </div>
+            <div>
+              <h2 className="ww-display flex items-center gap-2 text-2xl font-bold text-slate-900">
+                <Lock className="h-5 w-5 text-[#9B1C26]" /> Enter Admin PIN
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                This area is protected. Enter your Central Admin PIN to manage school branches and
+                live data.
+              </p>
+            </div>
+            <label className="block text-sm font-medium text-slate-700">
+              Admin PIN
+              <input
+                type="password"
+                required
+                autoFocus
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                placeholder="Enter PIN"
+                className="mt-1.5 h-12 w-full rounded-xl border border-input bg-background px-3 text-base outline-none focus:ring-2 focus:ring-ring"
+              />
+            </label>
+            {pinError && (
+              <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                {pinError}
+              </p>
+            )}
+            <Button disabled={pinBusy} className="h-12 w-full rounded-xl bg-[#1E325C] text-base hover:bg-[#1E325C]/90">
+              {pinBusy ? "Verifying…" : "Unlock Central Admin"}
+            </Button>
+            <div className="text-center text-xs">
+              <Link href="/" className="font-semibold text-slate-500 hover:text-[#1E325C] hover:underline">
+                ← Back to Sign In
+              </Link>
+            </div>
+          </div>
+        </motion.form>
+      </main>
+    );
+  }
+
   return (
     <main className="ww-page min-h-screen text-foreground">
       {/* Top Central Admin Header */}
@@ -554,6 +675,14 @@ export function CentralAdminPage(): ReactElement {
             </Button>
             <Button asChild size="sm" variant="outline" className="rounded-full bg-white">
               <Link href="/owner">Open Active Principal Portal</Link>
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void handleLockAdmin()}
+              className="rounded-full"
+            >
+              <Lock className="h-3.5 w-3.5" /> Lock
             </Button>
             <Button asChild size="sm" variant="ghost" className="rounded-full">
               <Link href="/">Sign In</Link>
@@ -802,7 +931,9 @@ export function CentralAdminPage(): ReactElement {
 
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3.5">
                   <Button asChild size="sm" className="flex-1 rounded-xl">
-                    <Link href={`/owner?school=${encodeURIComponent(campus.name)}&adminPreview=1`}>
+                    <Link
+                      href={`/owner?school=${encodeURIComponent(campus.name)}&branch=${encodeURIComponent(campus.slug)}&adminPreview=1`}
+                    >
                       Open Dashboard <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </Button>
@@ -816,7 +947,9 @@ export function CentralAdminPage(): ReactElement {
                     <Database className="h-3.5 w-3.5" /> DB Guide
                   </Button>
                   <Button asChild size="sm" variant="ghost" className="rounded-xl">
-                    <Link href={`/teacher?school=${encodeURIComponent(campus.name)}&adminPreview=1`}>
+                    <Link
+                      href={`/teacher?school=${encodeURIComponent(campus.name)}&branch=${encodeURIComponent(campus.slug)}&adminPreview=1`}
+                    >
                       Teacher
                     </Link>
                   </Button>

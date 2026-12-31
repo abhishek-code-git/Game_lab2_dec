@@ -224,7 +224,7 @@ export function CurriculumPlannerPanel({
       id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `lesson-${Date.now()}`,
       curriculumLevel,
       weekRange: "School Custom Week",
-      sourceDoc: "School Custom Plan (Adapted from SCERT Framework)",
+      sourceDoc: "School Custom Plan (Adapted from Preschool-I Framework)",
       sourcePage: "Custom",
       isSourcePrescribed: false,
       developmentalGoal: outcome.nipunGoal,
@@ -309,11 +309,11 @@ export function CurriculumPlannerPanel({
           <h3 className="ww-display flex items-center gap-2 text-xl">
             <Calendar className="h-5 w-5 text-emerald-600" />
             {language === "hi"
-              ? "SCERT प्रीस्कूल-I वार्षिक योजना एवं कक्षीय पाठ निर्माता"
+              ? "प्रीस्कूल-I वार्षिक योजना एवं कक्षीय पाठ निर्माता"
               : "Curriculum Annual Activity Planner & Smart-Board Lessons"}
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            {curriculumLevel} · Preserves verified SCERT Preschool-I source sequence (pp. 24–39) cleanly distinct from Game Lab activities.
+            {curriculumLevel} · Preserves verified Preschool-I source sequence (pp. 24–39) cleanly distinct from Game Lab activities.
           </p>
         </div>
 
@@ -388,7 +388,7 @@ export function CurriculumPlannerPanel({
                         {block.weekRange} · {block.quarter}
                       </span>
                       <Badge variant="outline" className="text-[11px]">
-                        SCERT {block.sourcePage}
+                        {block.sourcePage}
                       </Badge>
                     </div>
 
@@ -466,7 +466,7 @@ export function CurriculumPlannerPanel({
                 <p className="mt-1 text-xs text-muted-foreground">{row.provenanceNoteEn}</p>
               </div>
               <div className="rounded-xl bg-emerald-50/70 p-3 text-xs">
-                <p className="font-bold text-emerald-900">Preschool-I (Source SCERT, 3–4y)</p>
+                <p className="font-bold text-emerald-900">Preschool-I (Foundation Curriculum, 3–4y)</p>
                 <p className="mt-1 text-slate-700">{language === "hi" ? row.preschool1Hi : row.preschool1En}</p>
               </div>
               <div className="rounded-xl bg-amber-50/70 p-3 text-xs">
@@ -673,7 +673,7 @@ export function ChildPortfolioPanel({
               : `Child Portfolio — ${student.display_name}`}
           </h3>
           <p className="text-xs text-muted-foreground">
-            Collects drawings, classroom projects, activity notes, and game evidence linked to outcomes (SCERT p. 14).
+            Collects drawings, classroom projects, activity notes, and game evidence linked to learning outcomes (p. 14).
           </p>
         </div>
         <Badge variant="outline">{entries.length} artefacts</Badge>
