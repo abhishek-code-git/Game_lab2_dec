@@ -97,11 +97,41 @@ create table if not exists public.sessions (
   game_id uuid references public.games(id),
   -- References Main Admin Master DB's master_games.slug (no duplicate game catalog needed)
   game_slug text,
+  language text not null default 'en',
+  mode text not null default 'teacher_led',
+  status text not null default 'live',
+  paused_total_ms integer not null default 0,
+  help_requests integer not null default 0,
   started_at timestamptz not null default now(),
   ended_at timestamptz,
   completed boolean not null default false,
   play_mode text not null default 'teacher_led',
   summary jsonb not null default '{}'::jsonb
+);
+
+-- Safe additive columns for existing branch DBs
+alter table public.sessions add column if not exists game_slug text;
+alter table public.sessions add column if not exists language text not null default 'en';
+alter table public.sessions add column if not exists mode text not null default 'teacher_led';
+alter table public.sessions add column if not exists status text not null default 'live';
+alter table public.sessions add column if not exists paused_total_ms integer not null default 0;
+alter table public.sessions add column if not exists help_requests integer not null default 0;
+alter table public.sessions add column if not exists play_mode text not null default 'teacher_led';
+alter table public.sessions add column if not exists summary jsonb not null default '{}'::jsonb;
+alter table public.sessions alter column game_id drop not null;
+
+create table if not exists public.responses (
+  id uuid primary key default gen_random_uuid(),
+  session_id uuid not null references public.sessions(id) on delete cascade,
+  student_id uuid references public.students(id) on delete set null,
+  task_index integer not null default 0,
+  attempts integer not null default 1,
+  correct boolean not null default false,
+  time_ms integer not null default 0,
+  skill_tag text not null default '',
+  skill_domain text,
+  metrics jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
 );
 
 create table if not exists public.session_students (
@@ -284,6 +314,7 @@ alter table public.students enable row level security;
 alter table public.student_groups enable row level security;
 alter table public.games enable row level security;
 alter table public.sessions enable row level security;
+alter table public.responses enable row level security;
 alter table public.session_students enable row level security;
 alter table public.observations enable row level security;
 alter table public.child_portfolios enable row level security;
@@ -338,6 +369,23 @@ drop policy if exists "Access sessions" on public.sessions;
 create policy "Access sessions" on public.sessions for all
   using (public.has_role(auth.uid(), 'owner') or teacher_id = auth.uid() or public.can_access_class(class_id))
   with check (public.has_role(auth.uid(), 'owner') or teacher_id = auth.uid());
+
+drop policy if exists "Access responses" on public.responses;
+create policy "Access responses" on public.responses for all
+  using (
+    exists (
+      select 1 from public.sessions s
+      where s.id = session_id
+        and (public.has_role(auth.uid(), 'owner') or s.teacher_id = auth.uid() or public.can_access_class(s.class_id))
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.sessions s
+      where s.id = session_id
+        and (public.has_role(auth.uid(), 'owner') or s.teacher_id = auth.uid() or public.can_access_class(s.class_id))
+    )
+  );
 
 drop policy if exists "Access observations" on public.observations;
 create policy "Access observations" on public.observations for all
@@ -442,11 +490,22 @@ alter default privileges in schema public grant all on tables to service_role;
 alter default privileges in schema public grant all on sequences to service_role;
 grant select on public.user_roles, public.profiles, public.school_settings to authenticated;
 grant select, insert, update, delete on public.classes, public.class_teachers, public.students,
-  public.student_groups, public.sessions, public.session_students, public.observations,
+  public.student_groups, public.sessions, public.responses, public.session_students, public.observations,
   public.child_portfolios, public.devices, public.device_issues, public.announcements,
   public.announcement_reads, public.assignments, public.notifications,
   public.activity_log to authenticated;
 grant select on public.games to anon, authenticated;
+
+-- Enable Realtime updates so Owner dashboards reflect Teacher sessions instantly
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.sessions; exception when duplicate_object then null; end;
+    begin alter publication supabase_realtime add table public.observations; exception when duplicate_object then null; end;
+    begin alter publication supabase_realtime add table public.session_students; exception when duplicate_object then null; end;
+    begin alter publication supabase_realtime add table public.stickers; exception when duplicate_object then null; end;
+  end if;
+end $$;
 
 -- Seed initial school_settings row for the new branch
 insert into public.school_settings (school_name, academic_year)

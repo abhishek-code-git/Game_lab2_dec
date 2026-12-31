@@ -194,19 +194,6 @@ export function readPendingPlaySessionWrites(): Array<PlaySessionSnapshot> {
   return readPendingStarts();
 }
 
-function toSessionInsert(snapshot: PlaySessionSnapshot): SessionInsert {
-  const {
-    game_slug: _gameSlug,
-    game_config: _gameConfig,
-    age_group: _ageGroup,
-    pin_hash: _pinHash,
-    focus_student_id: _focusStudentId,
-    student_ids: _studentIds,
-    ...session
-  } = snapshot;
-  return session;
-}
-
 export function createPlaySessionSnapshot(input: {
   id: string;
   classId: string;
@@ -367,6 +354,236 @@ export function queuePlaySessionEnd(end: SessionEnd): void {
   browserStorage()?.setItem(PENDING_END_KEY, JSON.stringify(end));
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isUuid(value: string | null | undefined): value is string {
+  return typeof value === "string" && UUID_RE.test(value.trim());
+}
+
+function getPgErrorCode(error: { code?: string; message?: string } | null): string {
+  return String(error?.code ?? "");
+}
+
+function isMissingColumnError(error: { code?: string; message?: string } | null): boolean {
+  const code = getPgErrorCode(error);
+  const msg = String(error?.message ?? "").toLowerCase();
+  return (
+    code === "42703" ||
+    code === "PGRST204" ||
+    msg.includes("could not find") ||
+    msg.includes("column") && msg.includes("does not exist")
+  );
+}
+
+function isGameFkOrUuidError(error: { code?: string; message?: string } | null): boolean {
+  const code = getPgErrorCode(error);
+  const msg = String(error?.message ?? "").toLowerCase();
+  return (
+    code === "23503" ||
+    code === "22P02" ||
+    msg.includes("game_id") ||
+    msg.includes("foreign key") ||
+    msg.includes("invalid input syntax for type uuid")
+  );
+}
+
+async function resolveBranchGameId(
+  preferredId: string | null | undefined,
+  gameSlug: string | null | undefined,
+): Promise<{ gameId: string | null; fallbackSlug: string | null }> {
+  const slug = gameSlug?.trim() || null;
+  // 1. If we already have a slug, prefer checking branch `public.games` by slug so
+  //    we match the branch DB FK even when catalog came from Central `master_games`.
+  if (slug) {
+    try {
+      const { data: bySlug } = await supabase
+        .from("games")
+        .select("id")
+        .eq("slug", slug)
+        .limit(1)
+        .maybeSingle();
+      if (bySlug?.id && isUuid(bySlug.id)) {
+        return { gameId: bySlug.id, fallbackSlug: slug };
+      }
+    } catch {
+      // Ignore lookup failures and fall back below.
+    }
+  }
+  // 2. If preferredId is a valid UUID, try it directly.
+  if (isUuid(preferredId)) {
+    return { gameId: preferredId, fallbackSlug: slug };
+  }
+  // 3. Otherwise leave null first (caller can try any branch game if game_id is NOT NULL).
+  return { gameId: null, fallbackSlug: slug };
+}
+
+async function findAnyBranchGameId(): Promise<string | null> {
+  try {
+    const { data } = await supabase.from("games").select("id").limit(1).maybeSingle();
+    return data?.id && isUuid(data.id) ? data.id : null;
+  } catch {
+    return null;
+  }
+}
+
+export type UpsertSessionInput = {
+  id: string;
+  class_id: string;
+  teacher_id: string;
+  game_id?: string | null;
+  game_slug?: string | null;
+  language?: PlayLanguage;
+  mode?: PlayMode;
+  started_at: string;
+  ended_at?: string | null;
+  completed?: boolean;
+  status?: "live" | "paused" | "ended";
+  paused_total_ms?: number;
+  student_ids?: Array<string>;
+};
+
+/**
+ * Schema- and FK-resilient session writer.
+ * Works across both:
+ *  - Legacy branch DBs (`language`, `mode`, `status`, `game_id NOT NULL REFERENCES public.games`)
+ *  - Hub-and-spoke branch DBs (`game_slug`, `play_mode`, `summary`, nullable `game_id`)
+ * Ensures Teacher game plays always appear in the respective Owner's database.
+ */
+export async function upsertSessionRecord(
+  input: UpsertSessionInput,
+): Promise<{ ok: boolean; error: string | null; resolvedGameId: string | null }> {
+  if (!isUuid(input.id) || !isUuid(input.class_id) || !isUuid(input.teacher_id)) {
+    return { ok: false, error: "Invalid session identifiers.", resolvedGameId: null };
+  }
+
+  const { gameId: resolvedInitial, fallbackSlug } = await resolveBranchGameId(
+    input.game_id,
+    input.game_slug,
+  );
+  const candidateGameIds: Array<string | null> = [];
+  if (resolvedInitial) candidateGameIds.push(resolvedInitial);
+  if (isUuid(input.game_id) && input.game_id !== resolvedInitial) {
+    candidateGameIds.push(input.game_id);
+  }
+  // Try null game_id (allowed in branch-school-schema.sql) and then any branch game row.
+  candidateGameIds.push(null);
+
+  let anyBranchGameLoaded = false;
+  let lastError: { code?: string; message?: string } | null = null;
+
+  for (let i = 0; i < candidateGameIds.length; i += 1) {
+    let candidateGameId = candidateGameIds[i] ?? null;
+    if (candidateGameId === null && !anyBranchGameLoaded) {
+      anyBranchGameLoaded = true;
+      const anyId = await findAnyBranchGameId();
+      if (anyId && !candidateGameIds.includes(anyId)) {
+        candidateGameIds.push(anyId);
+      }
+    }
+
+    const payloads: Array<Record<string, unknown>> = [
+      // 1) Full legacy schema (with game_slug if available)
+      {
+        id: input.id,
+        class_id: input.class_id,
+        teacher_id: input.teacher_id,
+        game_id: candidateGameId,
+        ...(fallbackSlug ? { game_slug: fallbackSlug } : {}),
+        language: input.language ?? "en",
+        mode: input.mode ?? "teacher_led",
+        started_at: input.started_at,
+        status: input.status ?? (input.completed ? "ended" : "live"),
+        completed: input.completed ?? false,
+        ended_at: input.ended_at ?? null,
+        paused_total_ms: input.paused_total_ms ?? 0,
+      },
+      // 2) Legacy schema without game_slug
+      {
+        id: input.id,
+        class_id: input.class_id,
+        teacher_id: input.teacher_id,
+        game_id: candidateGameId,
+        language: input.language ?? "en",
+        mode: input.mode ?? "teacher_led",
+        started_at: input.started_at,
+        status: input.status ?? (input.completed ? "ended" : "live"),
+        completed: input.completed ?? false,
+        ended_at: input.ended_at ?? null,
+        paused_total_ms: input.paused_total_ms ?? 0,
+      },
+      // 3) Branch-school schema (`play_mode`, `game_slug`, `summary`)
+      {
+        id: input.id,
+        class_id: input.class_id,
+        teacher_id: input.teacher_id,
+        game_id: candidateGameId,
+        game_slug: fallbackSlug,
+        play_mode: input.mode ?? "teacher_led",
+        started_at: input.started_at,
+        completed: input.completed ?? false,
+        ended_at: input.ended_at ?? null,
+        summary: {
+          language: input.language ?? "en",
+          ...(fallbackSlug ? { game_slug: fallbackSlug } : {}),
+          ...(input.status ? { status: input.status } : {}),
+        },
+      },
+      // 4) Ultra-minimal fallback
+      {
+        id: input.id,
+        class_id: input.class_id,
+        teacher_id: input.teacher_id,
+        game_id: candidateGameId,
+        started_at: input.started_at,
+        completed: input.completed ?? false,
+        ended_at: input.ended_at ?? null,
+      },
+    ];
+
+    let shouldTryNextGameId = false;
+    for (const payload of payloads) {
+      if (payload["game_id"] === null && candidateGameIds.length > i + 1) {
+        // Still try null once in case branch DB allows nullable game_id.
+      }
+      const { error } = await supabase
+        .from("sessions")
+        .upsert(payload as unknown as SessionInsert, { onConflict: "id" });
+      if (!error) {
+        if (input.student_ids && input.student_ids.length > 0) {
+          const validStudentIds = input.student_ids.filter((sid) => isUuid(sid));
+          if (validStudentIds.length > 0) {
+            await supabase.from("session_students").upsert(
+              validStudentIds.map((sid) => ({ session_id: input.id, student_id: sid })),
+              { onConflict: "session_id,student_id" },
+            );
+          }
+        }
+        return { ok: true, error: null, resolvedGameId: candidateGameId };
+      }
+      lastError = error;
+      if (isMissingColumnError(error)) {
+        // Try the next column shape for this same game_id.
+        continue;
+      }
+      if (isGameFkOrUuidError(error)) {
+        shouldTryNextGameId = true;
+        break;
+      }
+      // Permission/RLS or network error: stop immediately so caller can queue offline.
+      return { ok: false, error: error.message ?? "Could not save session.", resolvedGameId: null };
+    }
+    if (!shouldTryNextGameId && lastError && !isMissingColumnError(lastError)) {
+      break;
+    }
+  }
+
+  return {
+    ok: false,
+    error: lastError?.message ?? "Could not save session.",
+    resolvedGameId: null,
+  };
+}
+
 export async function syncPendingPlayWrites(): Promise<void> {
   const storage = browserStorage();
   if (storage === null || (typeof navigator !== "undefined" && !navigator.onLine)) {
@@ -374,33 +591,31 @@ export async function syncPendingPlayWrites(): Promise<void> {
   }
 
   const pendingSessions = readPendingStarts();
-  const sessionResults = await Promise.all(
-    pendingSessions.map(async (snapshot) => {
-      const { error: sessionError } = await supabase
-        .from("sessions")
-        .upsert(toSessionInsert(snapshot), { onConflict: "id" });
-      if (sessionError !== null) {
-        return { id: snapshot.id, error: sessionError };
+  if (pendingSessions.length > 0) {
+    const savedIds = new Set<string>();
+    for (const snapshot of pendingSessions) {
+      const res = await upsertSessionRecord({
+        id: snapshot.id,
+        class_id: snapshot.class_id,
+        teacher_id: snapshot.teacher_id,
+        game_id: snapshot.game_id,
+        game_slug: snapshot.game_slug,
+        language: snapshot.language,
+        mode: snapshot.mode,
+        started_at: snapshot.started_at,
+        ended_at: snapshot.ended_at,
+        completed: snapshot.completed,
+        status: snapshot.status,
+        paused_total_ms: snapshot.paused_total_ms,
+        student_ids: snapshot.student_ids,
+      });
+      if (res.ok) {
+        savedIds.add(snapshot.id);
       }
-      if (snapshot.student_ids.length > 0) {
-        const participants = snapshot.student_ids.map((studentId) => ({
-          session_id: snapshot.id,
-          student_id: studentId,
-        }));
-        const { error: participantError } = await supabase
-          .from("session_students")
-          .upsert(participants, { onConflict: "session_id,student_id" });
-        return { id: snapshot.id, error: participantError };
-      }
-      return { id: snapshot.id, error: null };
-    }),
-  );
-  if (sessionResults.some((result) => result.error !== null)) {
-    return;
-  }
-  if (sessionResults.length > 0) {
-    const savedIds = new Set(sessionResults.map((result) => result.id));
-    writePendingStarts(readPendingStarts().filter((row) => !savedIds.has(row.id)));
+    }
+    if (savedIds.size > 0) {
+      writePendingStarts(readPendingStarts().filter((row) => !savedIds.has(row.id)));
+    }
   }
 
   let pendingResponses: Array<PendingResponse> = [];
@@ -420,10 +635,9 @@ export async function syncPendingPlayWrites(): Promise<void> {
     const { error } = await supabase
       .from("responses")
       .upsert(pendingResponses, { onConflict: "id" });
-    if (error !== null) {
-      return;
+    if (error === null) {
+      storage.removeItem(PENDING_RESPONSES_KEY);
     }
-    storage.removeItem(PENDING_RESPONSES_KEY);
   }
 
   const pendingEnd = storage.getItem(PENDING_END_KEY);
@@ -443,6 +657,14 @@ export async function syncPendingPlayWrites(): Promise<void> {
       .eq("id", end.id);
     if (error === null) {
       storage.removeItem(PENDING_END_KEY);
+    } else if (isMissingColumnError(error)) {
+      const retry = await supabase
+        .from("sessions")
+        .update({ completed: end.completed, ended_at: end.ended_at })
+        .eq("id", end.id);
+      if (retry.error === null) {
+        storage.removeItem(PENDING_END_KEY);
+      }
     }
   } catch {
     storage.removeItem(PENDING_END_KEY);

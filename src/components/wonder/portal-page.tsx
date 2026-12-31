@@ -9,6 +9,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
   Search,
   Sun,
   Wifi,
@@ -31,6 +32,7 @@ import {
   saveActivePlaySession,
   saveOfflinePlayCatalog,
   syncPendingPlayWrites,
+  upsertSessionRecord,
 } from "@/lib/play-session";
 import type { PlayMode } from "@/lib/play-session";
 import { inviteTeacher, resetTeacherAccess, toggleTeacherActive } from "@/lib/teachers.functions";
@@ -112,6 +114,7 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
   const [portfolioCount, setPortfolioCount] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const t = uiCopy[language];
   const navItems = mode === "owner" ? t.navOwner : t.navTeacher;
@@ -227,6 +230,10 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
       .eq("id", user.id)
       .maybeSingle();
     setUserName(myProfile?.display_name ?? (mode === "owner" ? "Principal" : "Teacher"));
+
+    if (navigator.onLine) {
+      await syncPendingPlayWrites().catch(() => {});
+    }
 
     const [
       classRes,
@@ -357,17 +364,69 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
   useEffect(() => {
     const updateOnline = () => {
       setIsOnline(navigator.onLine);
-      if (navigator.onLine) void syncPendingPlayWrites();
+      if (navigator.onLine) {
+        void syncPendingPlayWrites().then(() => refresh());
+      }
+    };
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        void refresh();
+      }
     };
     updateOnline();
     window.addEventListener("online", updateOnline);
     window.addEventListener("offline", updateOnline);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
     void refresh();
+
+    let realtimeTimer: number | null = null;
+    const scheduleRefresh = () => {
+      if (realtimeTimer !== null) window.clearTimeout(realtimeTimer);
+      realtimeTimer = window.setTimeout(() => {
+        realtimeTimer = null;
+        if (navigator.onLine) void refresh();
+      }, 600);
+    };
+
+    const channel =
+      !isAdminPreview && typeof window !== "undefined"
+        ? supabase
+            .channel(`cgl-live-${mode}`)
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "sessions" },
+              scheduleRefresh,
+            )
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "observations" },
+              scheduleRefresh,
+            )
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "session_students" },
+              scheduleRefresh,
+            )
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "stickers" },
+              scheduleRefresh,
+            )
+            .subscribe()
+        : null;
+
     return () => {
+      if (realtimeTimer !== null) window.clearTimeout(realtimeTimer);
       window.removeEventListener("online", updateOnline);
       window.removeEventListener("offline", updateOnline);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
     };
-  }, [refresh]);
+  }, [refresh, mode, isAdminPreview]);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem("wonder-world-theme");
@@ -456,10 +515,18 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
   }
 
   async function handleCompleteSession(sessionId: string) {
-    const { error: err } = await supabase
+    const endedAt = new Date().toISOString();
+    let { error: err } = await supabase
       .from("sessions")
-      .update({ completed: true, ended_at: new Date().toISOString() })
+      .update({ completed: true, ended_at: endedAt, status: "ended" })
       .eq("id", sessionId);
+    if (err && /status|column|could not find/i.test(err.message ?? "")) {
+      const retry = await supabase
+        .from("sessions")
+        .update({ completed: true, ended_at: endedAt })
+        .eq("id", sessionId);
+      err = retry.error;
+    }
     if (err) setError(err.message);
     else {
       setNotice("Session marked as completed.");
@@ -1017,28 +1084,27 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
     });
 
     if (navigator.onLine) {
-      const { error: createErr } = await supabase.from("sessions").upsert(
-        {
-          id: sessionId,
-          class_id: cls.id,
-          teacher_id: userId,
-          game_id: game.id,
-          language: input.language,
-          mode: input.mode,
-          started_at: startedAt,
-        },
-        { onConflict: "id" },
-      );
-      if (createErr) {
+      const saved = await upsertSessionRecord({
+        id: sessionId,
+        class_id: cls.id,
+        teacher_id: userId,
+        game_id: snapshot.game_id,
+        game_slug: game.slug,
+        language: input.language,
+        mode: input.mode,
+        started_at: startedAt,
+        status: "live",
+        completed: false,
+        student_ids: input.studentIds,
+      });
+      if (!saved.ok) {
         queuePlaySessionWrite(snapshot);
       } else {
-        if (input.studentIds.length > 0) {
-          await supabase.from("session_students").upsert(
-            input.studentIds.map((sid) => ({ session_id: sessionId, student_id: sid })),
-            { onConflict: "session_id,student_id" },
-          );
-        }
-        saveActivePlaySession(snapshot);
+        const finalSnapshot =
+          saved.resolvedGameId && saved.resolvedGameId !== snapshot.game_id
+            ? { ...snapshot, game_id: saved.resolvedGameId }
+            : snapshot;
+        saveActivePlaySession(finalSnapshot);
       }
     } else {
       queuePlaySessionWrite(snapshot);
@@ -1090,18 +1156,26 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
     sessionStorage.setItem("wonder-world-break-min", String(breakReminderMin));
 
     if (navigator.onLine) {
-      void supabase.from("sessions").upsert(
-        {
-          id: sessionId,
-          class_id: cls.id,
-          teacher_id: userId,
-          game_id: isCatalogVirtual ? (games[0]?.id ?? game.id) : game.id,
-          language: chosenLang,
-          mode: "teacher_led",
-          started_at: startedAt,
-        },
-        { onConflict: "id" },
-      );
+      const saved = await upsertSessionRecord({
+        id: sessionId,
+        class_id: cls.id,
+        teacher_id: userId,
+        game_id: snapshot.game_id,
+        game_slug: game.slug,
+        language: chosenLang,
+        mode: "teacher_led",
+        started_at: startedAt,
+        status: "live",
+        completed: false,
+        student_ids: classStudentIds,
+      });
+      if (!saved.ok) {
+        queuePlaySessionWrite(snapshot);
+      } else if (saved.resolvedGameId && saved.resolvedGameId !== snapshot.game_id) {
+        saveActivePlaySession({ ...snapshot, game_id: saved.resolvedGameId });
+      }
+    } else {
+      queuePlaySessionWrite(snapshot);
     }
 
     const q = input.lessonId ? `?lesson=${encodeURIComponent(input.lessonId)}` : "?classroom=1";
@@ -1380,20 +1454,35 @@ export function PortalPage({ mode }: { mode: Role }): ReactElement {
               </p>
               <h2 className="ww-display mt-1 text-3xl sm:text-4xl">{navLabel(section, language)}</h2>
             </div>
-            {mode === "teacher" && section !== "Lessons & Games" && (
+            <div className="flex flex-wrap items-center gap-2">
               <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isRefreshing}
                 onClick={() => {
-                  if (classes[0]) {
-                    void handleLaunchClassroomMode({ classId: classes[0].id, lang: language });
-                  } else {
-                    setSection("Lessons & Games");
-                  }
+                  setIsRefreshing(true);
+                  void refresh().finally(() => setIsRefreshing(false));
                 }}
               >
-                <MonitorPlay className="h-4 w-4" />{" "}
-                {language === "hi" ? "क्लासरूम मोड शुरू करें" : "Start Classroom Mode"}
+                <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+                {language === "hi" ? "ताज़ा करें" : "Refresh"}
               </Button>
-            )}
+              {mode === "teacher" && section !== "Lessons & Games" && (
+                <Button
+                  onClick={() => {
+                    if (classes[0]) {
+                      void handleLaunchClassroomMode({ classId: classes[0].id, lang: language });
+                    } else {
+                      setSection("Lessons & Games");
+                    }
+                  }}
+                >
+                  <MonitorPlay className="h-4 w-4" />{" "}
+                  {language === "hi" ? "क्लासरूम मोड शुरू करें" : "Start Classroom Mode"}
+                </Button>
+              )}
+            </div>
           </div>
 
           {error !== "" && (

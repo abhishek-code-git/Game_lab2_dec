@@ -22,6 +22,7 @@ import type { Language } from "@/lib/i18n";
 import { hashAdultPin, isValidAdultPin, verifyAdultPin } from "@/lib/pin";
 import {
   clearActivePlaySession,
+  createPlaySessionSnapshot,
   queuePlayResponse,
   queuePlaySessionEnd,
   queuePlaySessionWrite,
@@ -29,6 +30,7 @@ import {
   responseIdForTask,
   saveActivePlaySession,
   syncPendingPlayWrites,
+  upsertSessionRecord,
   type PlaySessionSnapshot,
 } from "@/lib/play-session";
 import {
@@ -147,6 +149,7 @@ export function PlayPage(): ReactElement {
 
   const offlineBlocked = !isOnline && !offlineCapable;
   const savedTaskIndices = useRef<Set<number>>(new Set());
+  const lastPausedRef = useRef<boolean | null>(null);
   const stateRef = useRef(state);
   useEffect(() => {
     stateRef.current = state;
@@ -398,16 +401,26 @@ export function PlayPage(): ReactElement {
     }
   }, [state.roundResults, playSession, isPreview, config.domains]);
 
-  // Sync session pause status to DB/offline queue
+  // Sync session pause status to DB/offline queue (only on actual toggle)
   useEffect(() => {
     if (!playSession || isPreview) return;
+    if (lastPausedRef.current === null) {
+      lastPausedRef.current = state.paused;
+      return;
+    }
+    if (lastPausedRef.current === state.paused) return;
+    lastPausedRef.current = state.paused;
     const updated: PlaySessionSnapshot = {
       ...playSession,
       status: state.paused ? "paused" : "live",
     };
     saveActivePlaySession(updated);
     if (navigator.onLine) {
-      void supabase.from("sessions").update({ status: updated.status }).eq("id", updated.id);
+      void supabase
+        .from("sessions")
+        .update({ status: updated.status })
+        .eq("id", updated.id)
+        .then(() => {});
     } else {
       queuePlaySessionWrite(updated);
     }
@@ -417,28 +430,50 @@ export function PlayPage(): ReactElement {
     async (finalState: GameState) => {
       if (!playSession || isPreview) return;
       const endedAt = new Date().toISOString();
-      if (navigator.onLine && finalState.completedSession && playSession.student_ids.length > 0) {
-        await supabase.from("stickers").insert(
-          playSession.student_ids.map((sid) => ({
-            student_id: sid,
-            session_id: playSession.id,
-            sticker_key: stickerKey,
-          })),
-        );
-      }
       if (navigator.onLine) {
-        const { error } = await supabase
-          .from("sessions")
-          .update({ status: "ended", completed: finalState.completedSession, ended_at: endedAt })
-          .eq("id", playSession.id);
-        if (error) {
+        const saved = await upsertSessionRecord({
+          id: playSession.id,
+          class_id: playSession.class_id,
+          teacher_id: playSession.teacher_id,
+          game_id: playSession.game_id,
+          game_slug: slug || playSession.game_slug,
+          language: finalState.language,
+          mode: playSession.mode,
+          started_at: playSession.started_at,
+          ended_at: endedAt,
+          completed: finalState.completedSession,
+          status: "ended",
+          paused_total_ms: playSession.paused_total_ms,
+          student_ids: playSession.student_ids,
+        });
+        if (!saved.ok) {
+          queuePlaySessionWrite({
+            ...playSession,
+            completed: finalState.completedSession,
+            ended_at: endedAt,
+            status: "ended",
+          });
           queuePlaySessionEnd({
             id: playSession.id,
             completed: finalState.completedSession,
             ended_at: endedAt,
           });
+        } else if (finalState.completedSession && playSession.student_ids.length > 0) {
+          await supabase.from("stickers").insert(
+            playSession.student_ids.map((sid) => ({
+              student_id: sid,
+              session_id: playSession.id,
+              sticker_key: stickerKey,
+            })),
+          );
         }
       } else {
+        queuePlaySessionWrite({
+          ...playSession,
+          completed: finalState.completedSession,
+          ended_at: endedAt,
+          status: "ended",
+        });
         queuePlaySessionEnd({
           id: playSession.id,
           completed: finalState.completedSession,
@@ -447,7 +482,7 @@ export function PlayPage(): ReactElement {
       }
       clearActivePlaySession();
     },
-    [playSession, isPreview, stickerKey],
+    [playSession, isPreview, stickerKey, slug],
   );
 
   function handleRestart(targetLevel?: number) {
@@ -458,16 +493,53 @@ export function PlayPage(): ReactElement {
         ? state.gentleLevel + 1
         : state.gentleLevel;
     const nextLevel = Math.max(1, Math.min(3, targetLevel ?? autoNextLevel));
+    const newSessionId =
+      state.completedSession || !playSession ? crypto.randomUUID() : playSession.id;
     setSeed(nextSeed);
     setElapsedMs(0);
     setTaskStartedAt(Date.now());
+    setObservationNote("");
+    setNoteSaved(false);
+    if (!isPreview && playSession && state.completedSession) {
+      const startedAt = new Date().toISOString();
+      const nextSnapshot = createPlaySessionSnapshot({
+        id: newSessionId,
+        classId: playSession.class_id,
+        gameId: playSession.game_id,
+        gameSlug: slug || playSession.game_slug,
+        gameConfig: playSession.game_config,
+        ageGroup: ageBand,
+        language: state.language,
+        mode: playSession.mode,
+        focusStudentId: playSession.focus_student_id,
+        studentIds: playSession.student_ids,
+        teacherId: playSession.teacher_id,
+        startedAt,
+      });
+      setPlaySession(nextSnapshot);
+      saveActivePlaySession(nextSnapshot);
+      if (navigator.onLine) {
+        void upsertSessionRecord({
+          id: newSessionId,
+          class_id: nextSnapshot.class_id,
+          teacher_id: nextSnapshot.teacher_id,
+          game_id: nextSnapshot.game_id,
+          game_slug: slug || playSession.game_slug,
+          language: state.language,
+          mode: nextSnapshot.mode,
+          started_at: startedAt,
+          status: "live",
+          completed: false,
+          student_ids: nextSnapshot.student_ids,
+        });
+      } else {
+        queuePlaySessionWrite(nextSnapshot);
+      }
+    }
     const firstRound = generateRound(config, nextLevel, nextSeed, { ageBand, roundIndex: 0 });
     dispatch({
       type: "RESTART",
-      sessionClientId:
-        state.completedSession || !playSession
-          ? crypto.randomUUID()
-          : playSession.id,
+      sessionClientId: newSessionId,
       seed: nextSeed,
       initialLevel: nextLevel,
       firstRound,
@@ -644,13 +716,17 @@ export function PlayPage(): ReactElement {
     savedTaskIndices.current.clear();
     const nextCfg = buildSessionConfig(entry.slug, { catalogKey: entry.slug });
     const nextSeed = Math.floor(Date.now() % 1_000_000) + 31;
+    const nextSessionId = crypto.randomUUID();
     setSlug(entry.slug);
     setTitleEn(entry.en);
     setTitleHi(entry.hi);
     setConfig(nextCfg);
     setSeed(nextSeed);
     setElapsedMs(0);
+    setSessionStartedAt(Date.now());
     setTaskStartedAt(Date.now());
+    setObservationNote("");
+    setNoteSaved(false);
     const nextRecent = [entry.slug, ...recentSlugs.filter((x) => x !== entry.slug)].slice(0, 6);
     setRecentSlugs(nextRecent);
     try {
@@ -658,10 +734,57 @@ export function PlayPage(): ReactElement {
     } catch {
       // Ignore storage error.
     }
+
+    // Track this newly picked game as a real branch session so the Owner dashboard updates.
+    if (!isPreview && playSession) {
+      const startedAt = new Date().toISOString();
+      const nextSnapshot = createPlaySessionSnapshot({
+        id: nextSessionId,
+        classId: playSession.class_id,
+        gameId: playSession.game_id,
+        gameSlug: entry.slug,
+        gameConfig: JSON.parse(JSON.stringify(nextCfg)),
+        ageGroup: ageBand,
+        language: state.language,
+        mode: playSession.mode,
+        focusStudentId: playSession.focus_student_id,
+        studentIds: playSession.student_ids,
+        teacherId: playSession.teacher_id,
+        startedAt,
+      });
+      setPlaySession(nextSnapshot);
+      saveActivePlaySession(nextSnapshot);
+      if (navigator.onLine) {
+        void upsertSessionRecord({
+          id: nextSessionId,
+          class_id: nextSnapshot.class_id,
+          teacher_id: nextSnapshot.teacher_id,
+          game_id: nextSnapshot.game_id,
+          game_slug: entry.slug,
+          language: nextSnapshot.language,
+          mode: nextSnapshot.mode,
+          started_at: startedAt,
+          status: "live",
+          completed: false,
+          student_ids: nextSnapshot.student_ids,
+        }).then((saved) => {
+          if (!saved.ok) {
+            queuePlaySessionWrite(nextSnapshot);
+          } else if (saved.resolvedGameId && saved.resolvedGameId !== nextSnapshot.game_id) {
+            const updated = { ...nextSnapshot, game_id: saved.resolvedGameId };
+            setPlaySession(updated);
+            saveActivePlaySession(updated);
+          }
+        });
+      } else {
+        queuePlaySessionWrite(nextSnapshot);
+      }
+    }
+
     const firstRound = generateRound(nextCfg, 1, nextSeed, { ageBand, roundIndex: 0 });
     dispatch({
       type: "RESTART",
-      sessionClientId: crypto.randomUUID(),
+      sessionClientId: nextSessionId,
       seed: nextSeed,
       firstRound,
     });

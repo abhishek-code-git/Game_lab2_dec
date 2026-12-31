@@ -36,6 +36,7 @@ import {
 import { VoiceSettings } from "@/components/games/voice-settings";
 import { getTimeGreeting, uiCopy } from "@/lib/i18n";
 import type { Language } from "@/lib/i18n";
+import { mergeCatalogGames } from "@/lib/game-library";
 import {
   GAME_ICONS,
   ROUTINE_ITEMS,
@@ -215,11 +216,29 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
   const sessionsThisWeek = sessions.filter((s) => new Date(s.started_at).getTime() >= weekAgoMs).length;
   const activeTeachers = teachers.filter((item) => item.is_active).length;
   const topics = useMemo(() => Array.from(new Set(games.map((g) => g.topic))).sort(), [games]);
+  const allGames = useMemo(() => mergeCatalogGames(games), [games]);
+
+  const findGameForSession = (s: SessionRow): GameRow | undefined => {
+    const ext = s as SessionRow & {
+      game_slug?: string | null;
+      summary?: { game_slug?: string | null } | null;
+    };
+    const slugHint = ext.game_slug ?? ext.summary?.game_slug ?? null;
+    if (slugHint) {
+      const bySlug = allGames.find((g) => g.slug === slugHint);
+      if (bySlug) return bySlug;
+    }
+    if (s.game_id) {
+      const byId = allGames.find((g) => g.id === s.game_id);
+      if (byId) return byId;
+    }
+    return undefined;
+  };
 
   const popularChartData = useMemo(() => {
     const counts = new Map<string, number>();
     for (const s of sessions) {
-      const game = games.find((g) => g.id === s.game_id);
+      const game = findGameForSession(s);
       const cls = classes.find((c) => c.id === s.class_id);
       if (!game) continue;
       if (chartAgeFilter !== "all" && cls?.age_group !== chartAgeFilter) continue;
@@ -231,7 +250,8 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
       .map(([name, count]) => ({ name, sessions: count }))
       .sort((a, b) => b.sessions - a.sessions)
       .slice(0, 6);
-  }, [sessions, games, classes, chartAgeFilter, chartTopicFilter, language]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessions, allGames, classes, chartAgeFilter, chartTopicFilter, language]);
 
   const filteredReportSessions = useMemo(() => {
     if (reportDays === "all") return sessions;
@@ -455,7 +475,9 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
               {classes.map((cls) => {
                 const classSessions = sessions.filter((s) => s.class_id === cls.id);
                 const latest = classSessions[0];
-                const distinctGames = new Set(classSessions.map((s) => s.game_id)).size;
+                const distinctGames = new Set(
+                  classSessions.map((s) => findGameForSession(s)?.slug ?? s.game_id),
+                ).size;
                 return (
                   <div key={cls.id} className="flex items-center justify-between py-3">
                     <div>
@@ -531,6 +553,62 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
             </div>
           </section>
         </div>
+
+        <section className="ww-panel overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-6 py-4">
+            <div>
+              <h3 className="text-lg font-semibold">Recent Teacher Sessions</h3>
+              <p className="text-xs text-muted-foreground">
+                Live record of games and classroom sessions run by your teachers.
+              </p>
+            </div>
+            <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
+              {sessions.length} total
+            </span>
+          </div>
+          {sessions.length > 0 ? (
+            <div className="divide-y divide-border">
+              {sessions.slice(0, 10).map((s) => {
+                const game = findGameForSession(s);
+                const cls = classes.find((c) => c.id === s.class_id);
+                const teacher = teachers.find((tc) => tc.id === s.teacher_id);
+                const gameLabel = game
+                  ? language === "hi"
+                    ? game.title_hi
+                    : game.title_en
+                  : (s as SessionRow & { game_slug?: string | null }).game_slug?.replaceAll("-", " ") ??
+                    "Classroom Activity";
+                return (
+                  <div
+                    key={s.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900">{gameLabel}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {teacher?.display_name ?? "Teacher"} · {cls?.name ?? "Class"} ·{" "}
+                        {new Date(s.started_at).toLocaleString()}
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        s.completed
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {s.completed ? "Completed" : "In Progress"}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="px-6 py-8 text-center text-sm text-muted-foreground">
+              No teacher sessions recorded yet.
+            </p>
+          )}
+        </section>
       </motion.div>
     );
   }
@@ -1485,7 +1563,7 @@ export function OwnerViews(props: OwnerViewsProps): ReactElement | null {
     }));
     const byTopicMap = new Map<string, number>();
     for (const s of filteredReportSessions) {
-      const g = games.find((item) => item.id === s.game_id);
+      const g = findGameForSession(s);
       if (g) byTopicMap.set(g.topic, (byTopicMap.get(g.topic) ?? 0) + 1);
     }
     const topicData = Array.from(byTopicMap.entries()).map(([topic, count]) => ({ topic, sessions: count }));
